@@ -56,6 +56,8 @@ class DriveFile(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    google_user_id = Column(String(255), nullable=True, index=True)
+    google_email = Column(String(255), nullable=True, index=True)
     file_id = Column(String(255), nullable=False, index=True) # Google Drive File ID
     name = Column(String(500), nullable=False)
     mime_type = Column(String(255), nullable=False)

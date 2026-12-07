@@ -41,6 +41,10 @@ async def lifespan(app: FastAPI):
                 ALTER TABLE drive_files
                 ADD COLUMN IF NOT EXISTS extraction_version INTEGER NOT NULL DEFAULT 0;
             """))
+            await conn.execute(text("ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS google_user_id VARCHAR(255);"))
+            await conn.execute(text("ALTER TABLE drive_files ADD COLUMN IF NOT EXISTS google_email VARCHAR(255);"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_drive_files_google_user_id ON drive_files(google_user_id);"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_drive_files_google_email ON drive_files(google_email);"))
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS chat_sessions (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

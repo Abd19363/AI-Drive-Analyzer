@@ -123,7 +123,7 @@ sequenceDiagram
 
 ### Technical Connection Details:
 - **OAuth Scopes Requested:**
-  - `https://www.googleapis.com/auth/drive.readonly` (read-only document access; cannot create, modify, or delete files)
+  - `https://www.googleapis.com/auth/drive.file` (scoped document access via Google Picker API; CASA-audit exempt, per-file user authorization)
   - `https://www.googleapis.com/auth/userinfo.email` & `userinfo.profile` (identify the user)
   - `openid` (secure OpenID Connect authentication)
 - **Token Management:**

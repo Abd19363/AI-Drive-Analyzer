@@ -704,10 +704,10 @@ export default function LandingPage({ onContinue }) {
                 <div className="space-y-1">
                   <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
                     <Database size={14} className="text-indigo-600" />
-                    2. Read-Only Google Drive OAuth
+                    2. Scoped Google Drive OAuth & Google Picker (drive.file)
                   </h4>
                   <p>
-                    We access your Google Drive using strict read-only permissions. Files are never modified, shared across different users, or used to train third-party foundation models.
+                    We access your Google Drive using Google&apos;s verified <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">drive.file</code> scope and native Google Picker API. You choose only the specific documents to analyze, and files are never modified, shared across users, or used to train third-party foundation models.
                   </p>
                 </div>
 

@@ -108,7 +108,7 @@ export default function TermsOfServicePage() {
             <span>•</span>
             <div className="flex items-center gap-1.5">
               <ShieldCheck size={14} className="text-emerald-600" />
-              <span>Read-Only Google Drive Access</span>
+              <span>Scoped Google Drive Access (drive.file)</span>
             </div>
           </div>
         </div>
@@ -233,7 +233,7 @@ export default function TermsOfServicePage() {
               <p>When you authorize access:</p>
               <ul className="list-disc list-inside space-y-1.5 text-xs text-slate-700 ml-1">
                 <li>The application may access permitted Google Drive files and metadata.</li>
-                <li>Google Drive access is requested using read-only permissions.</li>
+                <li>Google Drive access is requested using Google&apos;s verified <code className="text-slate-800 font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">drive.file</code> scope via Google Picker.</li>
                 <li>The Service may extract document text and process supported file formats.</li>
                 <li>Extracted content, document chunks, and embeddings may be stored to provide search and question-answering functionality.</li>
               </ul>

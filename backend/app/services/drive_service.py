@@ -6,8 +6,9 @@ from typing import Optional
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
+from sqlalchemy import and_, func, literal, or_
 from app.config import settings
-from app.models import GoogleAccount
+from app.models import DriveFile, GoogleAccount
 
 logger = logging.getLogger(__name__)
 _file_catalog_cache = {}
@@ -16,6 +17,46 @@ _FILE_FIELDS = (
     "nextPageToken, files(id, name, mimeType, size, webViewLink, "
     "createdTime, modifiedTime, parents)"
 )
+
+
+def _catalog_account_key(google_account: GoogleAccount) -> str:
+    """Build a cache key tied to both the portal user and the specific Google account."""
+    user_part = str(google_account.user_id or "")
+    account_part = str(
+        google_account.google_user_id
+        or google_account.email
+        or google_account.id
+        or ""
+    )
+    return f"{user_part}:{account_part}"
+
+
+def active_account_file_filter(google_account: GoogleAccount):
+    """SQLAlchemy filter matching DriveFile rows owned by the active GoogleAccount."""
+    clauses = []
+    if google_account.google_user_id:
+        clauses.append(DriveFile.google_user_id == google_account.google_user_id)
+    if google_account.email:
+        clauses.append(
+            and_(
+                DriveFile.google_user_id.is_(None),
+                func.lower(DriveFile.google_email) == google_account.email.lower(),
+            )
+        )
+    if not clauses:
+        return literal(False)
+    return or_(*clauses)
+
+
+def is_active_account_file(df: DriveFile, google_account: Optional[GoogleAccount]) -> bool:
+    """Return True only when a DriveFile record belongs to the currently active GoogleAccount."""
+    if not google_account:
+        return False
+    if google_account.google_user_id and df.google_user_id:
+        return df.google_user_id == google_account.google_user_id
+    if google_account.email and df.google_email:
+        return df.google_email.lower() == google_account.email.lower()
+    return False
 
 
 def get_drive_service(google_account: GoogleAccount):
@@ -117,14 +158,13 @@ def list_files(
                     )
                 return children
             except Exception as exc:
-                logger.exception(
-                    "[DRIVE] Failed to list children of folder %s",
+                logger.warning(
+                    "[DRIVE] Could not list children of folder %s (%s): %s",
                     folder_item.get("name"),
+                    folder_item.get("id"),
+                    exc,
                 )
-                raise RuntimeError(
-                    f"Failed to list children of Drive folder "
-                    f"{folder_item.get('name', folder_item.get('id'))!r}."
-                ) from exc
+                return []
 
         pending_folders = list(folder_items)
         visited_folder_ids = set()
@@ -177,7 +217,7 @@ def list_files_cached(
 ):
     """Return a short-lived per-account Drive catalog to avoid repeat API calls."""
     cache_key = (
-        str(google_account.id or google_account.user_id),
+        _catalog_account_key(google_account),
         page_size,
         expand_folders,
     )
@@ -217,7 +257,7 @@ def get_cached_file_catalog(
     expand_folders: bool = False,
 ):
     """Return a fresh in-memory catalog without making a Drive API request."""
-    account_id = str(google_account.id or google_account.user_id)
+    account_id = _catalog_account_key(google_account)
     now = time.monotonic()
     ttl = max(settings.DRIVE_FILE_CATALOG_CACHE_TTL_SECONDS, 0)
     if not ttl:

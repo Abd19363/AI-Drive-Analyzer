@@ -18,6 +18,7 @@ from app.db import get_db
 from app.config import settings
 from app.models import User, GoogleAccount, QueryAnswerCache, AdminUser
 from app.services.auth_service import generate_authorization_url, handle_oauth_callback
+from app.services.drive_service import clear_file_catalog_cache
 from app.services.email_service import send_password_reset_email
 from app.routes.admin import hash_password, verify_password, generate_verification_code
 
@@ -342,8 +343,11 @@ async def disconnect_google_drive(user_id: str = Query(...), db: AsyncSession = 
     await db.execute(
         delete(QueryAnswerCache).where(QueryAnswerCache.user_id == user_id)
     )
+    acc_id = str(google_acc.id)
     await db.delete(google_acc)
     await db.commit()
+    clear_file_catalog_cache(str(user_id))
+    clear_file_catalog_cache(acc_id)
 
     print(f"[AUTH] Google Drive disconnected for user_id={user_id}")
     return {"success": True, "message": "Google Drive disconnected successfully."}
