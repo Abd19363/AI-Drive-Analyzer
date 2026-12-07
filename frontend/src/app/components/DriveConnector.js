@@ -1,6 +1,6 @@
 "use client";
 
-import { HardDrive, ArrowRight, ShieldCheck, Sparkles, CheckCircle2, LogOut, Loader2, RefreshCw } from "lucide-react";
+import { HardDrive, ArrowRight, ShieldCheck, Sparkles, CheckCircle2, LogOut, Loader2, RefreshCw, FolderPlus } from "lucide-react";
 
 export default function DriveConnector({
   isConnected,
@@ -10,14 +10,16 @@ export default function DriveConnector({
   onConnect,
   onDisconnect,
   onReloadFiles,
+  onOpenGooglePicker,
   isLoading,
   isDisconnecting,
   isReloading,
+  isPickingFiles,
 }) {
   /* ── CONNECTED STATE ── */
   if (isConnected) {
     return (
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between gap-4 animate-fade-in">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex items-center justify-between gap-4 animate-fade-in flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 flex-shrink-0">
             <CheckCircle2 size={20} />
@@ -26,7 +28,7 @@ export default function DriveConnector({
             <div className="flex items-center gap-2">
               <p className="text-sm font-bold text-slate-900 leading-tight">Google Drive Connected</p>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Active
+                Active (drive.file)
               </span>
             </div>
             {(googleEmail || userEmail) && (
@@ -42,10 +44,26 @@ export default function DriveConnector({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+          {onOpenGooglePicker && (
+            <button
+              onClick={onOpenGooglePicker}
+              disabled={isPickingFiles || isReloading || isDisconnecting}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-50 shadow-xs cursor-pointer"
+              title="Select files from Google Drive using Google Picker"
+            >
+              {isPickingFiles ? (
+                <Loader2 size={13} className="animate-spin text-white" />
+              ) : (
+                <FolderPlus size={13} />
+              )}
+              {isPickingFiles ? "Opening Picker..." : "Select Files from Drive"}
+            </button>
+          )}
+
           <button
             onClick={onReloadFiles}
-            disabled={isReloading || isDisconnecting}
+            disabled={isReloading || isDisconnecting || isPickingFiles}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 active:scale-[0.98] transition-all disabled:opacity-50 shadow-2xs"
             title="Re-load Google Drive files"
           >
@@ -58,7 +76,7 @@ export default function DriveConnector({
 
           <button
             onClick={onDisconnect}
-            disabled={isDisconnecting || isReloading}
+            disabled={isDisconnecting || isReloading || isPickingFiles}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 active:scale-[0.98] transition-all disabled:opacity-50 flex-shrink-0"
           >
             {isDisconnecting ? (
@@ -88,7 +106,7 @@ export default function DriveConnector({
           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed max-w-2xl">
             Choose any Google Drive account of your choice to link with this session.{" "}
             <strong className="text-slate-800 font-semibold">Your files remain strictly private</strong>
-            {" "}— processed securely only when you ask questions. Read-only permissions governed by our{" "}
+            {" "}— using Google&apos;s secure <code className="text-slate-800 font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">drive.file</code> scope with Google Picker. Only the specific documents you choose are analyzed, governed by our{" "}
             <a
               href="/privacy-policy"
               target="_blank"
@@ -113,7 +131,7 @@ export default function DriveConnector({
           <ShieldCheck size={16} className="text-emerald-600 flex-shrink-0" />
           <div className="text-left">
             <div className="text-[11px] font-bold text-slate-800 leading-tight">Privacy Protected</div>
-            <div className="text-[10px] text-slate-500 leading-tight">Zero persistent training</div>
+            <div className="text-[10px] text-slate-500 leading-tight">drive.file scoped access</div>
           </div>
         </div>
 
@@ -121,8 +139,8 @@ export default function DriveConnector({
         <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-purple-50/70 border border-purple-200/60">
           <Sparkles size={16} className="text-purple-600 flex-shrink-0" />
           <div className="text-left">
-            <div className="text-[11px] font-bold text-slate-800 leading-tight">Smart Analysis</div>
-            <div className="text-[10px] text-slate-500 leading-tight">Automated vector indexing</div>
+            <div className="text-[11px] font-bold text-slate-800 leading-tight">Google Picker API</div>
+            <div className="text-[10px] text-slate-500 leading-tight">Per-file user authorization</div>
           </div>
         </div>
 

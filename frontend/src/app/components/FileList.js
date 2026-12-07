@@ -20,24 +20,36 @@ import {
   ChevronRight,
   ChevronDown,
   Loader2,
+  FolderPlus,
+  HardDrive,
+  History,
+  Mail,
 } from "lucide-react";
 
 export default function FileList({
   files = [],
+  historyFiles = [],
+  historyAccounts = [],
+  googleEmail = "",
   isLoading,
+  isLoadingHistory = false,
   isReloading,
   driveError,
   isConnected,
   onReconnect,
   onReloadFiles,
+  onRefreshHistory,
   onFetchFolderChildren,
+  onOpenGooglePicker,
+  isPickingFiles,
   selectedFileIds = [],
   onToggleSelectFile,
   onSelectAll,
   onClearSelection,
 }) {
   const [searchFilter, setSearchFilter] = useState("");
-  const [activeTab, setActiveTab] = useState("all"); // "all", "folders", "docs", "sheets", "pdfs"
+  const [activeTab, setActiveTab] = useState("all"); // "all", "folders", "docs", "sheets", "pdfs", "history"
+  const [historyAccountFilter, setHistoryAccountFilter] = useState("all");
   const [expandedFolderIds, setExpandedFolderIds] = useState(new Set());
   const [loadingFolderIds, setLoadingFolderIds] = useState(new Set());
 
@@ -109,10 +121,9 @@ export default function FileList({
           {driveError.message}
         </p>
         <div className="p-3 mb-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-slate-700 space-y-1">
-          <p className="font-semibold text-amber-900">⚠️ Important step during Google sign-in:</p>
-          <p className="text-[11px] text-slate-600">On the Google consent screen, make sure to <strong>check the checkbox</strong> for:</p>
-          <p className="text-emerald-700 font-mono text-[10px] bg-white px-2 py-1 rounded border border-emerald-200">
-            ☑ See and download all your Google Drive files
+          <p className="font-semibold text-amber-900">⚠️ Secure Per-File Access:</p>
+          <p className="text-[11px] text-slate-600">
+            This application uses Google&apos;s verified <code className="text-amber-900 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-amber-200">drive.file</code> scope with Google Picker. Please reconnect and select your documents.
           </p>
         </div>
         <button
@@ -169,11 +180,34 @@ export default function FileList({
     return true;
   });
 
+  const isHistoryTab = activeTab === "history";
+
   // Search filter
   const isSearching = Boolean(searchFilter.trim());
+  const normalizedSearch = searchFilter.toLowerCase().trim();
   const searchMatchedFiles = categoryFiltered.filter((f) =>
-    (f.name || "").toLowerCase().includes(searchFilter.toLowerCase().trim())
+    (f.name || "").toLowerCase().includes(normalizedSearch) ||
+    (f.google_email || "").toLowerCase().includes(normalizedSearch)
   );
+
+  // History filtering (by previous account email + search)
+  const effectiveHistoryAccount =
+    historyAccountFilter !== "all" && historyAccounts.includes(historyAccountFilter)
+      ? historyAccountFilter
+      : "all";
+
+  const filteredHistoryFiles = historyFiles.filter((f) => {
+    if (effectiveHistoryAccount !== "all" && f.google_email !== effectiveHistoryAccount) {
+      return false;
+    }
+    if (normalizedSearch) {
+      return (
+        (f.name || "").toLowerCase().includes(normalizedSearch) ||
+        (f.google_email || "").toLowerCase().includes(normalizedSearch)
+      );
+    }
+    return true;
+  });
 
   // Group into hierarchical roots when viewing folders, or flat list for file categories
   const allFolderIds = new Set(files.filter(isFolder).map((f) => f.id));
@@ -182,6 +216,29 @@ export default function FileList({
     : activeTab === "folders"
     ? categoryFiltered.filter((f) => isFolder(f) && (!f.parent_id || !allFolderIds.has(f.parent_id)))
     : categoryFiltered;
+
+  const tabCount = isHistoryTab
+    ? filteredHistoryFiles.length
+    : isSearching
+    ? searchMatchedFiles.length
+    : activeTab === "folders"
+    ? categoryFiltered.length
+    : rootDisplayItems.length;
+
+  const getTabCountLabel = () => {
+    if (isHistoryTab) {
+      return `${tabCount} in history`;
+    }
+    const labels = {
+      all: ["file", "files"],
+      folders: ["folder", "folders"],
+      docs: ["doc", "docs"],
+      sheets: ["sheet", "sheets"],
+      pdfs: ["PDF", "PDFs"],
+    };
+    const [singular, plural] = labels[activeTab] || ["file", "files"];
+    return `${tabCount} ${tabCount === 1 ? singular : plural} loaded`;
+  };
 
   const allFilteredSelected =
     rootDisplayItems.length > 0 &&
@@ -293,6 +350,15 @@ export default function FileList({
                     in: {file.folder_name}
                   </span>
                 )}
+                {(file.google_email || googleEmail) && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-[9px] text-slate-500 bg-slate-100/90 px-1.5 py-0.2 rounded truncate max-w-[125px]"
+                    title={`Account: ${file.google_email || googleEmail}`}
+                  >
+                    <Mail size={8} className="flex-shrink-0 text-slate-400" />
+                    <span className="truncate">{file.google_email || googleEmail}</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -380,31 +446,142 @@ export default function FileList({
     );
   };
 
+  const renderHistoryItem = (file) => {
+    const isFolderItem = isFolder(file);
+    const isConfidential = file.guardrail_status === "FLAGGED_CONFIDENTIAL";
+    const isPassed = file.guardrail_status === "PASSED";
+    const accountLabel = file.google_email || "Previously connected account";
+
+    return (
+      <div
+        key={`${file.db_id || file.id}-${accountLabel}`}
+        className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50/40 hover:bg-slate-50 hover:border-slate-200 transition-all"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border ${
+              isFolderItem
+                ? "bg-amber-50 border-amber-100/80"
+                : "bg-white border-slate-200/80"
+            }`}
+          >
+            {getFileIcon(file, false)}
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-800 truncate max-w-[180px]" title={file.name}>
+              {file.name}
+            </p>
+            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.5 rounded-md truncate max-w-[175px]"
+                title={`Belongs to: ${accountLabel}`}
+              >
+                <Mail size={9} className="flex-shrink-0 text-indigo-500" />
+                <span className="truncate">{accountLabel}</span>
+              </span>
+
+              {isFolderItem ? (
+                <span className="flex items-center gap-1 text-[10px] text-amber-700 font-medium">
+                  <Folder size={9} /> Folder
+                </span>
+              ) : file.is_embedded ? (
+                <span className="flex items-center gap-1 text-[10px] text-blue-600 font-medium">
+                  <Database size={9} /> Indexed
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                  <Clock size={9} /> Saved
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {isConfidential && (
+            <span
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200 flex items-center gap-1"
+              title={file.confidentiality_reason || "Sensitive document"}
+            >
+              <ShieldAlert size={10} /> Blocked
+            </span>
+          )}
+          {isPassed && (
+            <span
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1"
+              title="Verified Safe"
+            >
+              <ShieldCheck size={10} /> Clean
+            </span>
+          )}
+          {file.web_view_link && (
+            <a
+              href={file.web_view_link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-400 hover:text-slate-700 transition-colors p-1 rounded hover:bg-slate-200/60"
+              title="Open in Google Drive"
+            >
+              <ExternalLink size={12} />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col gap-3 min-h-[580px]">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-heading text-sm font-bold text-slate-900">
               Drive Catalog
             </h3>
             <span className="text-[10px] font-medium text-slate-500 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-full">
-              {files.length} {files.length === 1 ? "file loaded" : "files loaded"}
+              {getTabCountLabel()}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5 leading-normal">
-            Select file(s) to query, or ask without selecting to auto-discover.
-          </p>
+          {googleEmail && !isHistoryTab ? (
+            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 truncate" title={googleEmail}>
+              <Mail size={10} className="text-emerald-600 flex-shrink-0" />
+              <span className="truncate">Active: <span className="font-medium text-slate-700">{googleEmail}</span></span>
+            </p>
+          ) : (
+            <p className="text-[11px] text-slate-400 mt-0.5 leading-normal">
+              {isHistoryTab
+                ? "Files from previously connected Gmail accounts."
+                : "Select file(s) to query, or ask without selecting to auto-discover."}
+            </p>
+          )}
         </div>
 
         {/* Right Header Actions */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {isConnected && onOpenGooglePicker && (
+            <button
+              type="button"
+              onClick={onOpenGooglePicker}
+              disabled={isPickingFiles || isReloading || isLoading}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50 shadow-2xs cursor-pointer"
+              title="Select files from Google Drive using Google Picker"
+            >
+              {isPickingFiles ? (
+                <Loader2 size={11} className="animate-spin text-white" />
+              ) : (
+                <FolderPlus size={11} />
+              )}
+              <span>{isPickingFiles ? "Opening..." : "Select Files"}</span>
+            </button>
+          )}
+
           {isConnected && (
             <button
               type="button"
               onClick={onReloadFiles}
-              disabled={isReloading || isLoading}
+              disabled={isReloading || isLoading || isPickingFiles}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 active:scale-95 transition-all disabled:opacity-50 shadow-2xs"
               title="Re-load files from Google Drive"
             >
@@ -412,7 +589,7 @@ export default function FileList({
                 size={11}
                 className={isReloading ? "animate-spin text-blue-600" : "text-slate-500"}
               />
-              <span>{isReloading ? "Reloading..." : "Re-load files"}</span>
+              <span>{isReloading ? "Reloading..." : "Re-load"}</span>
             </button>
           )}
 
@@ -426,115 +603,245 @@ export default function FileList({
         </div>
       </div>
 
-      {/* Filter Tabs: All Files | Folders | Docs | Sheets | PDFs */}
-      <div className="flex items-center gap-1 pt-1 border-b border-slate-100 pb-2.5 overflow-x-auto scrollbar-none">
+      {/* Filter Tabs: All Files | Folders | Docs | Sheets | PDFs | History */}
+      <div className="flex items-center flex-wrap gap-1 pt-1 border-b border-slate-100 pb-2.5">
         {[
           { key: "all", label: "All Files" },
           { key: "folders", label: "Folders" },
           { key: "docs", label: "Docs" },
           { key: "sheets", label: "Sheets" },
           { key: "pdfs", label: "PDFs" },
+          { key: "history", label: "History", count: historyFiles.length },
         ].map((tab) => {
           const isActive = activeTab === tab.key;
           return (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all flex-shrink-0 ${
+              onClick={() => {
+                setActiveTab(tab.key);
+                if (tab.key === "history" && onRefreshHistory) {
+                  onRefreshHistory();
+                }
+              }}
+              className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all flex-shrink-0 cursor-pointer ${
                 isActive
-                  ? "bg-slate-100 text-slate-900 font-semibold shadow-2xs border border-slate-200/60"
+                  ? tab.key === "history"
+                    ? "bg-indigo-50 text-indigo-800 font-semibold shadow-2xs border border-indigo-200/80"
+                    : "bg-slate-100 text-slate-900 font-semibold shadow-2xs border border-slate-200/60"
                   : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
               }`}
             >
-              {tab.label}
+              {tab.key === "history" && <History size={11} />}
+              <span>{tab.label}</span>
+              {typeof tab.count === "number" && tab.count > 0 && (
+                <span
+                  className={`text-[9px] px-1.5 py-0.2 rounded-full font-semibold ${
+                    isActive
+                      ? "bg-indigo-100 text-indigo-800"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Search & Bulk selection if files exist */}
-      {files.length > 0 && (
-        <div className="flex flex-col gap-2 pt-0.5">
-          <div className="relative">
-            <Search
-              size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              placeholder="Search files..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-100 transition-all"
-            />
-            {searchFilter && (
-              <button
-                onClick={() => setSearchFilter("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
+      {/* History Tab View */}
+      {isHistoryTab ? (
+        <div className="flex flex-col gap-2.5">
+          {historyFiles.length > 0 && (
+            <>
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Search history by file or email..."
+                  value={searchFilter}
+                  onChange={(e) => setSearchFilter(e.target.value)}
+                  className="w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-100 transition-all"
+                />
+                {searchFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchFilter("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
-            <button
-              type="button"
-              onClick={allFilteredSelected ? onClearSelection : onSelectAll}
-              className="hover:text-blue-600 transition-colors font-medium text-[11px]"
-            >
-              {allFilteredSelected ? "Deselect All" : "Select All"}
-            </button>
-            {selectedFileIds.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearSelection}
-                className="text-slate-400 hover:text-rose-600 transition-colors text-[11px]"
-              >
-                Clear Selection
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+              {historyAccounts.length > 1 && (
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryAccountFilter("all")}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                      effectiveHistoryAccount === "all"
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    All Accounts ({historyFiles.length})
+                  </button>
+                  {historyAccounts.map((accEmail) => {
+                    const count = historyFiles.filter((f) => f.google_email === accEmail).length;
+                    const selected = effectiveHistoryAccount === accEmail;
+                    return (
+                      <button
+                        key={accEmail}
+                        type="button"
+                        onClick={() => setHistoryAccountFilter(accEmail)}
+                        className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md border transition-all max-w-[180px] cursor-pointer ${
+                          selected
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                        }`}
+                        title={accEmail}
+                      >
+                        <Mail size={9} className="flex-shrink-0" />
+                        <span className="truncate">{accEmail}</span>
+                        <span className="opacity-75">({count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
 
-      {/* Empty State / File Tree List */}
-      {files.length === 0 ? (
-        <div className="flex flex-col items-center justify-center my-auto py-16 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 mb-3 shadow-2xs">
-            <FileText size={22} className="stroke-[1.5]" />
-          </div>
-          <p className="font-semibold text-slate-700 text-xs">No files loaded yet</p>
-          <p className="text-[11px] text-slate-400 mt-1 max-w-[210px] mx-auto leading-relaxed">
-            {isConnected
-              ? "No supported documents detected in your Drive yet, or catalog is refreshing."
-              : "Connect your Google Drive account above to automatically display accessible documents."}
-          </p>
-          {isConnected && (
-            <button
-              type="button"
-              onClick={onReloadFiles}
-              disabled={isReloading || isLoading}
-              className="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-all active:scale-95 disabled:opacity-50 shadow-2xs"
-            >
-              <RefreshCw size={12} className={isReloading ? "animate-spin text-blue-600" : "text-blue-600"} />
-              <span>{isReloading ? "Reloading..." : "Re-load files"}</span>
-            </button>
+          {isLoadingHistory ? (
+            <div className="flex items-center gap-2 text-slate-500 text-xs py-10 justify-center">
+              <Loader2 size={14} className="animate-spin text-indigo-600" />
+              <span>Loading history...</span>
+            </div>
+          ) : historyFiles.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 px-3 text-center">
+              <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 mb-3">
+                <History size={20} />
+              </div>
+              <p className="font-semibold text-slate-800 text-xs">No previous account history</p>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-[240px] leading-relaxed">
+                When you switch or disconnect a Google Drive account, its files will appear here labeled with that account&apos;s email.
+              </p>
+            </div>
+          ) : filteredHistoryFiles.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs">
+              No history files match your filter.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5 max-h-[430px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+              {filteredHistoryFiles.map((item) => renderHistoryItem(item))}
+            </div>
           )}
         </div>
-      ) : rootDisplayItems.length === 0 ? (
-        <div className="py-10 text-center text-slate-400 text-xs">
-          {searchFilter
-            ? `No items match "${searchFilter}".`
-            : activeTab === "folders"
-            ? "No folders found in Google Drive."
-            : `No items found in ${activeTab}.`}
-        </div>
       ) : (
-        <div className="flex flex-col gap-1.5 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
-          {rootDisplayItems.map((item) => renderTreeItem(item, 0))}
-        </div>
+        <>
+          {/* Search & Bulk selection if files exist */}
+          {files.length > 0 && (
+            <div className="flex flex-col gap-2 pt-0.5">
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="text"
+                  placeholder="Search files..."
+                  value={searchFilter}
+                  onChange={(e) => setSearchFilter(e.target.value)}
+                  className="w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-100 transition-all"
+                />
+                {searchFilter && (
+                  <button
+                    onClick={() => setSearchFilter("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
+                <button
+                  type="button"
+                  onClick={allFilteredSelected ? onClearSelection : onSelectAll}
+                  className="hover:text-blue-600 transition-colors font-medium text-[11px]"
+                >
+                  {allFilteredSelected ? "Deselect All" : "Select All"}
+                </button>
+                {selectedFileIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearSelection}
+                    className="text-slate-400 hover:text-rose-600 transition-colors text-[11px]"
+                  >
+                    Clear Selection
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Empty State / File Tree List */}
+          {files.length === 0 ? (
+            <div className="flex flex-col items-center justify-center my-auto py-12 px-2 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 mb-3 shadow-2xs">
+                <HardDrive size={22} className="stroke-[1.8]" />
+              </div>
+              <p className="font-semibold text-slate-800 text-xs">No files selected yet</p>
+              <p className="text-[11px] text-slate-500 mt-1 max-w-[240px] mx-auto leading-relaxed">
+                {isConnected
+                  ? "Use the secure Google Drive Picker to choose the documents or folders you want the AI assistant to analyze."
+                  : "Connect your Google Drive account above to choose files using Google Picker."}
+              </p>
+              {isConnected && onOpenGooglePicker && (
+                <button
+                  type="button"
+                  onClick={onOpenGooglePicker}
+                  disabled={isPickingFiles || isReloading || isLoading}
+                  className="mt-3.5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50 shadow-xs cursor-pointer"
+                >
+                  {isPickingFiles ? (
+                    <Loader2 size={13} className="animate-spin text-white" />
+                  ) : (
+                    <FolderPlus size={13} />
+                  )}
+                  <span>{isPickingFiles ? "Opening Picker..." : "Select Files from Drive"}</span>
+                </button>
+              )}
+              {isConnected && (
+                <button
+                  type="button"
+                  onClick={onReloadFiles}
+                  disabled={isReloading || isLoading || isPickingFiles}
+                  className="mt-2 text-[11px] font-medium text-slate-500 hover:text-slate-800 transition-colors"
+                >
+                  {isReloading ? "Reloading..." : "or Re-load existing files"}
+                </button>
+              )}
+            </div>
+          ) : rootDisplayItems.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs">
+              {searchFilter
+                ? `No items match "${searchFilter}".`
+                : activeTab === "folders"
+                ? "No folders found in Google Drive."
+                : `No items found in ${activeTab}.`}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+              {rootDisplayItems.map((item) => renderTreeItem(item, 0))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

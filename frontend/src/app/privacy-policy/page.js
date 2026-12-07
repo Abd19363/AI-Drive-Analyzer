@@ -87,13 +87,13 @@ export default function PrivacyPolicyPage() {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 max-w-3xl leading-relaxed">
-            This Privacy Policy explains how <strong>AI Drive Assistant</strong> collects, uses, stores, and protects your information, detailing our read-only Google Drive access, artificial intelligence processing, and zero-compromise security controls.
+            This Privacy Policy explains how <strong>AI Drive Assistant</strong> collects, uses, stores, and protects your information, detailing our scoped Google Drive access (<code className="text-blue-600 font-mono text-xs">drive.file</code>) via Google Picker, artificial intelligence processing, and zero-compromise security controls.
           </p>
 
           <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-3 border-t border-slate-200/60">
             <div className="flex items-center gap-1.5 font-medium text-slate-700">
               <Clock size={14} className="text-blue-600" />
-              <span>Last Updated: <strong>November 8, 2026</strong></span>
+              <span>Last Updated: <strong>November 22, 2026</strong></span>
             </div>
             <span>•</span>
             <div className="flex items-center gap-1.5">
@@ -102,8 +102,8 @@ export default function PrivacyPolicyPage() {
             </div>
             <span>•</span>
             <div className="flex items-center gap-1.5">
-              <ShieldCheck size={14} className="text-emerald-600" />
-              <span>Read-Only Drive Permissions</span>
+              <ShieldCheck size={16} className="text-emerald-600" />
+              <span>Scoped Drive Permissions (drive.file)</span>
             </div>
           </div>
         </div>
@@ -218,7 +218,7 @@ export default function PrivacyPolicyPage() {
                   2.2 Google Drive Information
                 </h3>
                 <p className="text-xs text-slate-600">
-                  When you connect Google Drive, the Application uses Google&apos;s read-only Drive access permission to:
+                  When you connect Google Drive, the Application uses Google&apos;s verified <code className="text-slate-800 font-mono text-[11px] bg-slate-100 px-1 py-0.5 rounded">drive.file</code> access scope and native Google Picker to:
                 </p>
                 <ul className="list-disc list-inside space-y-1 text-xs text-slate-700 ml-1">
                   <li>Retrieve document names, file IDs, MIME types, file sizes, and modification dates.</li>
@@ -343,7 +343,7 @@ export default function PrivacyPolicyPage() {
                 AI Drive Assistant uses <strong>Google OAuth 2.0</strong> to allow users to connect their Google accounts.
               </p>
               <p>
-                The Application requests <strong>read-only Google Drive access</strong> to retrieve and process documents.
+                The Application requests <strong>scoped Google Drive access (<code className="text-slate-800 font-mono text-xs">drive.file</code>)</strong> to retrieve and process only the specific documents you explicitly select via the Google Picker.
               </p>
               <p>
                 Google authentication credentials are stored in the Application&apos;s database to maintain authorized connections and support access-token renewal.

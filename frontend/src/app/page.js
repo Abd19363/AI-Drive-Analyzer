@@ -9,6 +9,7 @@ import AuditLogsModal from "./components/AuditLogsModal";
 import AdminPortal from "./components/AdminPortal";
 import UserPortalAuth from "./components/UserPortalAuth";
 import LandingPage from "./components/LandingPage";
+import { openGooglePicker } from "./utils/googlePicker";
 import { AlertCircle, CheckCircle2, X, AlertTriangle, LogOut, RefreshCw, HardDrive, Zap, Sparkles, ArrowRight, ShieldCheck } from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
@@ -34,11 +35,15 @@ export default function Home() {
   const [googleEmail, setGoogleEmail] = useState("");
   const [isConnected, setIsConnected] = useState(false);
   const [driveFiles, setDriveFiles] = useState([]);
+  const [historyFiles, setHistoryFiles] = useState([]);
+  const [historyAccounts, setHistoryAccounts] = useState([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState([]);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [isReloadingFiles, setIsReloadingFiles] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [isPickingFiles, setIsPickingFiles] = useState(false);
   const [isProcessingQuery, setIsProcessingQuery] = useState(false);
   const [currentStep, setCurrentStep] = useState(null);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
@@ -49,6 +54,7 @@ export default function Home() {
   const [isDisconnectingBeforeLogout, setIsDisconnectingBeforeLogout] = useState(false);
   const [assistantMode, setAssistantMode] = useState(null); // null (shows mode selection screen) | "drive" | "general"
   const activeQueryRef = useRef(null);
+  const shouldAutoOpenPickerRef = useRef(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -78,9 +84,10 @@ export default function Home() {
         sessionStorage.setItem("ai_drive_user_id", urlUserId);
         localStorage.setItem("ai_drive_user_id", urlUserId);
         if (connectedParam === "true") {
+          shouldAutoOpenPickerRef.current = true;
           setNotification({
             type: "success",
-            message: "Google Drive successfully connected and authorized!",
+            message: "Google Drive connected! Choose files or folders in Google Picker to load them.",
           });
         }
         checkUserStatus(urlUserId);
@@ -109,6 +116,7 @@ export default function Home() {
           setIsConnected(false);
           setGoogleEmail("");
         }
+        fetchDriveHistory(uid);
         const savedMode = sessionStorage.getItem("ai_drive_assistant_mode");
         if (savedMode) {
           setAssistantMode(savedMode);
@@ -144,6 +152,7 @@ export default function Home() {
       sessionStorage.removeItem("ai_drive_assistant_mode");
       setGoogleEmail("");
     }
+    fetchDriveHistory(data.user_id);
     setAssistantMode(null);
     sessionStorage.removeItem("ai_drive_assistant_mode");
     setNotification({
@@ -177,6 +186,8 @@ export default function Home() {
     setAssistantMode(null);
     sessionStorage.removeItem("ai_drive_assistant_mode");
     setDriveFiles([]);
+    setHistoryFiles([]);
+    setHistoryAccounts([]);
     setSelectedFileIds([]);
     setNotification({
       type: "success",
@@ -197,6 +208,8 @@ export default function Home() {
       sessionStorage.removeItem("ai_drive_assistant_mode");
       setGoogleEmail("");
       setDriveFiles([]);
+      setHistoryFiles([]);
+      setHistoryAccounts([]);
       setSelectedFileIds([]);
       setDriveError(null);
       setIsDisconnectRequiredModalOpen(false);
@@ -224,6 +237,24 @@ export default function Home() {
       });
     } finally {
       setIsDisconnectingBeforeLogout(false);
+    }
+  };
+
+  const fetchDriveHistory = async (uid) => {
+    const id = uid || userId;
+    if (!id) return;
+    setIsLoadingHistory(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/drive/history?user_id=${id}`);
+      if (res.ok) {
+        const d = await res.json();
+        setHistoryFiles(d.files || []);
+        setHistoryAccounts(d.accounts || []);
+      }
+    } catch (err) {
+      console.error("Error fetching drive history:", err);
+    } finally {
+      setIsLoadingHistory(false);
     }
   };
 
@@ -296,6 +327,7 @@ export default function Home() {
 
   const handleReloadFiles = () => {
     fetchDriveFiles(userId, true);
+    fetchDriveHistory(userId);
   };
 
   const handleFetchFolderChildren = async (folderId) => {
@@ -360,6 +392,118 @@ export default function Home() {
     }
   };
 
+  const handleOpenGooglePicker = async (overrideUserId = null, overrideConnected = null) => {
+    const activeUserId = (typeof overrideUserId === "string" ? overrideUserId : null) || userId;
+    const activeConnected = typeof overrideConnected === "boolean" ? overrideConnected : isConnected;
+
+    if (!activeUserId) {
+      setNotification({
+        type: "error",
+        message: "Please sign in to the User Portal first.",
+      });
+      return;
+    }
+    if (!activeConnected) {
+      setNotification({
+        type: "error",
+        message: "Please connect your Google Drive account first to select files.",
+      });
+      handleConnectDrive();
+      return;
+    }
+
+    setIsPickingFiles(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/drive/picker-config?user_id=${activeUserId}`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || "Failed to load Google Picker credentials.");
+      }
+      const config = await res.json();
+
+      await openGooglePicker({
+        accessToken: config.access_token,
+        developerKey: config.developer_key,
+        appId: config.app_id,
+        onPicked: async (docs) => {
+          if (!docs || docs.length === 0) return;
+          setIsPickingFiles(true);
+          try {
+            const selectRes = await fetch(`${BACKEND_URL}/api/drive/select-files`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                user_id: activeUserId,
+                files: docs.map((d) => ({
+                  id: d.id,
+                  name: d.name,
+                  mime_type: d.mimeType,
+                  size_bytes: d.sizeBytes || 0,
+                  web_view_link: d.url || "",
+                })),
+              }),
+            });
+
+            if (selectRes.ok) {
+              const pickedIds = docs.map((d) => d.id);
+              setSelectedFileIds((prev) => Array.from(new Set([...prev, ...pickedIds])));
+              await fetchDriveFiles(activeUserId, true);
+              fetchDriveHistory(activeUserId);
+              setNotification({
+                type: "success",
+                message: `Successfully added ${docs.length} file(s) from Google Drive using Google Picker!`,
+              });
+            } else {
+              const err = await selectRes.json().catch(() => ({}));
+              throw new Error(err.detail || "Failed to save selected files.");
+            }
+          } catch (pickErr) {
+            console.error("Error saving picked files:", pickErr);
+            setNotification({
+              type: "error",
+              message: "Error saving selected files: " + pickErr.message,
+            });
+          } finally {
+            setIsPickingFiles(false);
+          }
+        },
+        onCancel: () => {
+          setIsPickingFiles(false);
+        },
+        onError: (err) => {
+          setIsPickingFiles(false);
+          setNotification({
+            type: "error",
+            message: "Google Picker error: " + err.message,
+          });
+        },
+      });
+    } catch (err) {
+      console.error("Error opening Google Picker:", err);
+      setIsPickingFiles(false);
+      setNotification({
+        type: "error",
+        message: "Could not open Google Picker: " + err.message,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (
+      shouldAutoOpenPickerRef.current &&
+      userId &&
+      isConnected &&
+      assistantMode === "drive" &&
+      !isLoadingFiles &&
+      !isPickingFiles
+    ) {
+      shouldAutoOpenPickerRef.current = false;
+      if (driveFiles.length === 0) {
+        handleOpenGooglePicker(userId, true);
+      }
+    }
+  }, [userId, isConnected, assistantMode, isLoadingFiles, isPickingFiles, driveFiles.length]);
+
   const handleDisconnectDrive = async () => {
     if (!userId) return;
     setIsDisconnecting(true);
@@ -374,6 +518,7 @@ export default function Home() {
         setDriveFiles([]);
         setSelectedFileIds([]);
         setDriveError(null);
+        fetchDriveHistory(userId);
         setNotification({
           type: "success",
           message: "Google Drive disconnected successfully. Your User Portal account remains active.",
@@ -817,7 +962,7 @@ export default function Home() {
 
                           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500">
                             <ShieldCheck size={14} className="text-emerald-600" />
-                            <span>Read-only permissions • Multi-layer zero-knowledge PII redaction</span>
+                            <span>Scoped file access (drive.file) • Google Picker API • Zero persistent training</span>
                           </div>
                         </div>
                       ) : (
@@ -830,21 +975,30 @@ export default function Home() {
                             onConnect={handleConnectDrive}
                             onDisconnect={handleDisconnectDrive}
                             onReloadFiles={handleReloadFiles}
+                            onOpenGooglePicker={handleOpenGooglePicker}
                             isLoading={isConnecting}
                             isDisconnecting={isDisconnecting}
                             isReloading={isReloadingFiles}
+                            isPickingFiles={isPickingFiles}
                           />
 
                           <div className="grid grid-cols-1 lg:grid-cols-[330px_1fr] gap-5 items-start">
                             <FileList
                               files={driveFiles}
+                              historyFiles={historyFiles}
+                              historyAccounts={historyAccounts}
+                              googleEmail={googleEmail}
                               isLoading={isLoadingFiles}
+                              isLoadingHistory={isLoadingHistory}
                               isReloading={isReloadingFiles}
                               driveError={driveError}
                               isConnected={isConnected}
                               onReconnect={handleConnectDrive}
                               onReloadFiles={handleReloadFiles}
+                              onRefreshHistory={() => fetchDriveHistory(userId)}
                               onFetchFolderChildren={handleFetchFolderChildren}
+                              onOpenGooglePicker={handleOpenGooglePicker}
+                              isPickingFiles={isPickingFiles}
                               selectedFileIds={selectedFileIds}
                               onToggleSelectFile={handleToggleSelectFile}
                               onSelectAll={handleSelectAll}

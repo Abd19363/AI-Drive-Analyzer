@@ -7,8 +7,8 @@ from langgraph.graph import StateGraph, END
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import delete, text
-from app.models import DriveFile, GuardrailLog, DocumentChunk, ChatQuery
-from app.services.drive_service import download_file
+from app.models import DriveFile, GoogleAccount, GuardrailLog, DocumentChunk, ChatQuery
+from app.services.drive_service import active_account_file_filter, download_file
 from app.services.guardrail_service import (
     run_guardrails,
     screen_metadata,
@@ -237,6 +237,7 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
         result = await db.execute(
             select(DriveFile).where(
                 DriveFile.user_id == user_id,
+                active_account_file_filter(google_account),
                 DriveFile.file_id.in_(candidate_ids),
             )
         )
@@ -244,6 +245,20 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
             db_file.file_id: db_file
             for db_file in result.scalars().all()
         }
+        missing_candidate_ids = candidate_ids - set(existing_files.keys())
+        if missing_candidate_ids:
+            legacy_res = await db.execute(
+                select(DriveFile).where(
+                    DriveFile.user_id == user_id,
+                    DriveFile.google_user_id.is_(None),
+                    DriveFile.google_email.is_(None),
+                    DriveFile.file_id.in_(missing_candidate_ids),
+                )
+            )
+            for legacy_df in legacy_res.scalars().all():
+                legacy_df.google_user_id = google_account.google_user_id
+                legacy_df.google_email = google_account.email
+                existing_files[legacy_df.file_id] = legacy_df
 
     for cfile in candidate_files:
         file_id = cfile.get("id")
@@ -279,6 +294,8 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
         if not db_file:
             db_file = DriveFile(
                 user_id=user_id,
+                google_user_id=google_account.google_user_id,
+                google_email=google_account.email,
                 file_id=file_id,
                 name=file_name,
                 mime_type=mime_type,
@@ -294,6 +311,8 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
             db_file.mime_type = mime_type
             db_file.size_bytes = size
             db_file.web_view_link = web_link
+            db_file.google_user_id = google_account.google_user_id
+            db_file.google_email = google_account.email
 
         is_unchanged = (
             source_modified_time is not None
@@ -636,14 +655,17 @@ async def search_cached_user_documents(
     query: str,
     selected_file_ids: Optional[List[str]] = None,
     query_embedding_cache: Optional[Dict[str, List[float]]] = None,
+    google_account: Optional[GoogleAccount] = None,
 ) -> List[Dict[str, Any]]:
-    """Search previously indexed, guardrail-approved chunks before accessing Drive."""
+    """Search previously indexed, guardrail-approved chunks for the active Google account."""
     statement = select(DriveFile.id, DriveFile.name).where(
         DriveFile.user_id == user_id,
         DriveFile.guardrail_status == "PASSED",
         DriveFile.is_embedded.is_(True),
         DriveFile.extraction_version == DOCUMENT_EXTRACTION_VERSION,
     )
+    if google_account is not None:
+        statement = statement.where(active_account_file_filter(google_account))
     if selected_file_ids:
         statement = statement.where(DriveFile.file_id.in_(selected_file_ids))
 

@@ -31,13 +31,25 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "supersecret-jwt-session-key-change-in-production-123456"
     FRONTEND_URL: str = "http://localhost:3000"
     
-    # Google Drive Scopes requested
+    # Google Drive Scopes requested (drive.file scope for Google Picker & CASA-free verification)
     GOOGLE_SCOPES: List[str] = [
         "https://www.googleapis.com/auth/userinfo.email",
         "https://www.googleapis.com/auth/userinfo.profile",
-        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/drive.file",
         "openid"
     ]
+    
+    # Google Picker Configuration
+    GOOGLE_PICKER_API_KEY: str = ""
+    GOOGLE_APP_ID: str = ""
+
+    @property
+    def google_project_number(self) -> str:
+        if self.GOOGLE_APP_ID:
+            return self.GOOGLE_APP_ID
+        if self.GOOGLE_CLIENT_ID and "-" in self.GOOGLE_CLIENT_ID:
+            return self.GOOGLE_CLIENT_ID.split("-")[0]
+        return ""
     
     # Optional OCR binary path for Windows
     TESSERACT_CMD: str = "tesseract"

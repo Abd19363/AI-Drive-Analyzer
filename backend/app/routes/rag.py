@@ -11,7 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.db import get_db
 from app.models import GoogleAccount, ChatQuery, QueryTelemetry, User, ChatSession
-from app.services.drive_service import get_cached_file_catalog, list_files_cached
+from app.services.drive_service import (
+    get_cached_file_catalog,
+    list_files_cached,
+)
+from app.services.drive_service import active_account_file_filter
 from app.services.gemini_service import (
     GeminiServiceUnavailableError,
     answer_general_query,
@@ -243,6 +247,41 @@ async def _resolve_query_route(
     return resolved_intent, matched_file_ids
 
 
+async def _merge_db_drive_files(
+    db: AsyncSession,
+    user_id: str,
+    available_files: Optional[List[Dict[str, Any]]],
+    google_account: Optional[GoogleAccount] = None,
+) -> List[Dict[str, Any]]:
+    """Ensure files stored in DB DriveFile for the active Google account are present in available_files."""
+    files_list = list(available_files) if available_files else []
+    if google_account is None:
+        return files_list
+    try:
+        db_files_res = await db.execute(
+            select(DriveFile).where(
+                DriveFile.user_id == user_id,
+                active_account_file_filter(google_account),
+            )
+        )
+        db_files = db_files_res.scalars().all()
+        seen = {f.get("id") for f in files_list if f.get("id")}
+        for df in db_files:
+            if df.file_id not in seen:
+                seen.add(df.file_id)
+                files_list.append({
+                    "id": df.file_id,
+                    "name": df.name,
+                    "mimeType": df.mime_type,
+                    "size": df.size_bytes,
+                    "webViewLink": df.web_view_link,
+                    "is_folder": df.mime_type == "application/vnd.google-apps.folder",
+                })
+    except Exception as exc:
+        logger.warning("[RAG] Could not merge DB drive files: %s", exc)
+    return files_list
+
+
 async def _find_drive_name_matches(
     db: AsyncSession,
     query: str,
@@ -272,13 +311,9 @@ async def _find_drive_name_matches(
             logger.exception(
                 "[RAG] Could not check Drive names before intent routing."
             )
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Could not check Google Drive file and folder names before "
-                    "answering. Please retry after reconnecting Drive."
-                ),
-            ) from exc
+            available_files = []
+
+    available_files = await _merge_db_drive_files(db, user_id, available_files, google_account=google_account)
 
     matches = match_files_by_title(query, available_files or [], minimum_score=15)
     matches = filter_files_by_query_scope(query, matches)
@@ -1163,11 +1198,9 @@ async def _ask_question_uncached(
                 )
             except Exception as exc:
                 logger.exception("[RAG] Failed to load the Drive inventory catalog.")
-                raise HTTPException(
-                    status_code=503,
-                    detail="Could not load Google Drive files. Please retry.",
-                ) from exc
+                available_files = []
 
+        available_files = await _merge_db_drive_files(db, user_id, available_files, google_account=google_acc)
         answer, candidate_names = _handle_drive_inventory_query(query, available_files or [])
         await _save_answer(
             db, user_id, query, answer, intent, "inventory",
@@ -1212,19 +1245,24 @@ async def _ask_question_uncached(
                 answer_source="general_knowledge",
             )
 
+    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
+    google_acc = acc_res.scalars().first()
+
     query_embedding_cache: Dict[str, List[float]] = {}
     cached_chunks = []
-    try:
-        cached_chunks = await search_cached_user_documents(
-            db,
-            user_id,
-            query,
-            selected_file_ids=retrieval_file_ids if retrieval_file_ids else None,
-            query_embedding_cache=query_embedding_cache,
-        )
-    except Exception as exc:
-        logger.exception("Failed to search the indexed document cache.")
-        cached_chunks = []
+    if google_acc:
+        try:
+            cached_chunks = await search_cached_user_documents(
+                db,
+                user_id,
+                query,
+                selected_file_ids=retrieval_file_ids if retrieval_file_ids else None,
+                query_embedding_cache=query_embedding_cache,
+                google_account=google_acc,
+            )
+        except Exception as exc:
+            logger.exception("Failed to search the indexed document cache.")
+            cached_chunks = []
 
     if cached_chunks:
         cached_file_names: List[str] = []
@@ -1369,8 +1407,6 @@ async def _ask_question_uncached(
         )
 
     # Validate user & drive connection
-    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
-    google_acc = acc_res.scalars().first()
     if not google_acc:
         t0_gen = time.perf_counter()
         try:
@@ -1446,7 +1482,10 @@ async def _ask_question_uncached(
             expand_folders=True,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to access Google Drive: {str(e)}")
+        logger.warning("[RAG] Drive API listing returned error or restricted under drive.file, falling back to selected files: %s", e)
+        available_files = []
+
+    available_files = await _merge_db_drive_files(db, user_id, available_files, google_account=google_acc)
     logger.info(
         "[RAG] Drive catalog loaded in %.3fs (%d files)",
         time.perf_counter() - catalog_started_at,
@@ -1513,6 +1552,7 @@ async def _ask_question_uncached(
                     user_id,
                     query,
                     query_embedding_cache=query_embedding_cache,
+                    google_account=google_acc,
                 )
             except Exception as exc:
                 logger.exception(

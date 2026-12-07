@@ -3,10 +3,12 @@ import datetime
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 import google.oauth2.credentials
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.config import settings
-from app.models import User, GoogleAccount
+from app.models import User, GoogleAccount, QueryAnswerCache
+from app.services.drive_service import clear_file_catalog_cache
 
 os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
@@ -102,13 +104,25 @@ async def handle_oauth_callback(code: str, db: AsyncSession, state: str = None):
         )
         db.add(google_acc)
     else:
+        switched_account = (
+            (google_acc.google_user_id and google_acc.google_user_id != google_id)
+            or (google_acc.email and google_acc.email.lower() != email.lower())
+        )
         google_acc.google_user_id = google_id
         google_acc.email = email
         google_acc.access_token = credentials.token
         if credentials.refresh_token:
             google_acc.refresh_token = credentials.refresh_token
+        if credentials.scopes:
+            google_acc.scopes = list(credentials.scopes)
         google_acc.expires_at = expires_at
+        if switched_account:
+            await db.execute(
+                delete(QueryAnswerCache).where(QueryAnswerCache.user_id == user.id)
+            )
 
     await db.commit()
     await db.refresh(user)
+    clear_file_catalog_cache(str(user.id))
+    clear_file_catalog_cache(str(google_acc.id))
     return user
