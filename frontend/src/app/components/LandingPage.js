@@ -21,7 +21,7 @@ import {
   KeyRound,
   ShieldAlert,
   ExternalLink,
-  X
+  X,
 } from "lucide-react";
 
 export default function LandingPage({ onContinue }) {
@@ -346,11 +346,11 @@ export default function LandingPage({ onContinue }) {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-100 via-white to-blue-50/60 text-slate-900 flex flex-col justify-between relative overflow-hidden select-none font-sans">
+    <div className="min-h-screen bg-[#f7f7f6] text-slate-900 flex flex-col justify-between relative overflow-hidden select-none font-sans">
 
       {/* ──────────────── 1. OPTION B: HIGH-CONTRAST DIAGONAL CONVEYOR STREAM ──────────────── */}
       <div className="absolute inset-[-25%] w-[150%] h-[150%] pointer-events-none overflow-hidden select-none z-0 transform -rotate-[7deg]">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 w-full h-full opacity-[0.62] [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 w-full h-full opacity-[0.2] [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]">
 
           {/* Column 1: Drive Ingestion Stream (Drifting Upward) */}
           <div className="hidden lg:flex flex-col gap-5 animate-marquee-up">
@@ -377,101 +377,100 @@ export default function LandingPage({ onContinue }) {
       <div
         className="absolute inset-0 pointer-events-none z-1"
         style={{
-          background: "radial-gradient(ellipse 65% 60% at 50% 48%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.72) 42%, rgba(248, 250, 252, 0.32) 75%, rgba(226, 232, 240, 0.55) 100%)"
+          background: "radial-gradient(ellipse 65% 60% at 50% 48%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.88) 42%, rgba(247, 247, 246, 0.56) 75%, rgba(241, 242, 243, 0.7) 100%)"
         }}
       />
 
       {/* Deeper Ambient Radial Accent Glows */}
-      <div className="absolute top-[-8%] left-[-8%] w-[550px] h-[550px] rounded-full bg-blue-500/15 blur-[140px] pointer-events-none z-1" />
-      <div className="absolute bottom-[-8%] right-[-8%] w-[600px] h-[600px] rounded-full bg-indigo-500/15 blur-[150px] pointer-events-none z-1" />
-      <div className="absolute top-[35%] right-[10%] w-[450px] h-[450px] rounded-full bg-purple-500/10 blur-[130px] pointer-events-none z-1" />
+      <div className="absolute top-[-8%] left-[-8%] w-[550px] h-[550px] rounded-full bg-rose-500/[0.04] blur-[140px] pointer-events-none z-1" />
+      <div className="absolute bottom-[-8%] right-[-8%] w-[600px] h-[600px] rounded-full bg-slate-500/[0.05] blur-[150px] pointer-events-none z-1" />
+      <div className="absolute top-[35%] right-[10%] w-[450px] h-[450px] rounded-full bg-rose-500/[0.03] blur-[130px] pointer-events-none z-1" />
 
       {/* ──────────────── 2. TOP HEADER ──────────────── */}
-      <header className="relative z-10 max-w-7xl mx-auto w-full px-6 py-5 flex items-center justify-between border-b border-slate-200/80 bg-white/80 backdrop-blur-md shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 flex-shrink-0">
-            <HardDrive size={22} className="stroke-[2.2]" />
+      <header className="relative z-10 flex min-h-12 w-full items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-2 shadow-xs backdrop-blur-md sm:px-8 lg:px-11">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[#bd1e1e] text-white shadow-sm">
+            <ShieldCheck size={15} className="stroke-[2.2]" />
           </div>
           <div>
-            <span className="font-heading text-lg font-bold tracking-tight text-slate-900 block">
+            <span className="block font-heading text-xs font-bold tracking-tight text-slate-900">
               AI Drive Assistant
             </span>
-            <span className="text-[10px] text-slate-500 font-medium tracking-wider uppercase block">
+            <span className="block text-[8px] font-medium uppercase tracking-wider text-slate-500">
               Document Intelligence & Co-Pilot
             </span>
           </div>
         </div>
 
-        {/* Top-Right: Enterprise Privacy Badge Only (Open Portal button removed) */}
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-2xs">
-            <ShieldCheck size={13} className="text-emerald-600" />
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-[9px] font-semibold text-emerald-800 sm:px-3 sm:text-[10px]">
+            <ShieldCheck size={11} className="text-emerald-600" />
             Enterprise Privacy
           </span>
         </div>
       </header>
 
       {/* ──────────────── 3. HERO CONTENT SECTION ──────────────── */}
-      <main className="relative z-10 max-w-5xl mx-auto px-6 pt-16 pb-20 flex flex-col items-center text-center my-auto">
+      <main className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-6 pb-16 pt-16 text-center my-auto sm:pt-12">
         {/* Sub-pill badge */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-50/95 border border-blue-300/80 text-xs text-blue-700 font-bold mb-6 shadow-2xs backdrop-blur-sm">
-          <Sparkles size={14} className="text-blue-600" />
+        <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-[9px] font-semibold text-slate-700 shadow-2xs backdrop-blur-sm">
+          <Sparkles size={11} className="text-[#bd1e1e]" />
           <span>Continuous Document Intelligence & Semantic Synthesis</span>
         </div>
 
         {/* Hero Title */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight font-heading leading-[1.1] mb-5 text-slate-900 drop-shadow-2xs">
-          Meet Your <br className="hidden sm:inline" />
-          <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-sky-600 bg-clip-text text-transparent">
+        <h1 className="mb-3 text-[26px] font-extrabold leading-tight tracking-tight font-heading text-slate-900 drop-shadow-2xs sm:text-[26px]">
+          Meet Your{" "}
+          <span className="text-[#bd1e1e]">
             AI Drive Assistant
           </span>
         </h1>
 
         {/* Hero Subtitle */}
-        <p className="max-w-2xl text-base sm:text-lg text-slate-700 leading-relaxed font-normal mb-10 drop-shadow-2xs">
+        <p className="mb-5 max-w-[410px] text-[10px] font-normal leading-relaxed text-slate-600 drop-shadow-2xs sm:text-[11px]">
           Struggling to find answers in scattered Google Drive files? Ask questions directly, analyze spreadsheets, extract verified citations, and chat with zero-knowledge privacy.
         </p>
 
         {/* Single Primary Action Button */}
-        <div className="flex items-center justify-center w-full sm:w-auto mb-16">
+        <div className="mb-12 flex w-full items-center justify-center sm:w-auto">
           <button
             type="button"
             onClick={onContinue}
-            className="group relative inline-flex items-center justify-center gap-3 px-9 py-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-base shadow-xl shadow-blue-600/30 active:scale-[0.98] transition-all cursor-pointer border border-blue-700/40 w-full sm:w-auto"
+            className="group relative inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#a71919] bg-[#bd1e1e] px-6 py-2.5 text-[9px] font-bold text-white shadow-md shadow-rose-900/15 transition-all hover:bg-[#a71919] active:scale-[0.98] sm:w-auto"
           >
             <span>Continue to Assistant</span>
-            <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+            <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" />
           </button>
         </div>
 
         {/* ──────────────── 4. 3 FEATURE PILLARS CARDS ──────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl w-full text-left">
-          <div className="p-6 rounded-2xl bg-white/95 border border-slate-200/90 shadow-md hover:shadow-lg hover:border-blue-400 transition-all backdrop-blur-md">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mb-3.5 shadow-2xs">
+        <div className="grid w-full max-w-[750px] grid-cols-1 gap-4 text-left md:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-rose-300 hover:shadow-md sm:p-[18px]">
+            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-rose-100 bg-rose-100/80 text-[#bd1e1e]">
               <Database size={19} />
             </div>
-            <h4 className="text-sm font-bold text-slate-900 mb-1.5">Google Drive Catalog</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Google Drive Catalog</h4>
+            <p className="text-[10px] leading-relaxed text-slate-600">
               Instantly index PDFs, Sheets, and Docs with automatic folder navigation and selective query targeting.
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl bg-white/95 border border-slate-200/90 shadow-md hover:shadow-lg hover:border-indigo-400 transition-all backdrop-blur-md">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center mb-3.5 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-slate-300 hover:shadow-md sm:p-[18px]">
+            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700">
               <Zap size={19} />
             </div>
-            <h4 className="text-sm font-bold text-slate-900 mb-1.5">Dual-Mode Intelligence</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Dual-Mode Intelligence</h4>
+            <p className="text-[10px] leading-relaxed text-slate-600">
               Get direct answers from Drive documents, or general knowledge guidance even before connecting Drive.
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl bg-white/95 border border-slate-200/90 shadow-md hover:shadow-lg hover:border-emerald-400 transition-all backdrop-blur-md">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center mb-3.5 shadow-2xs">
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-emerald-300 hover:shadow-md sm:p-[18px]">
+            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-100/80 text-emerald-700">
               <Lock size={19} />
             </div>
-            <h4 className="text-sm font-bold text-slate-900 mb-1.5">Zero-Knowledge Guardrails</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Zero-Knowledge Guardrails</h4>
+            <p className="text-[10px] leading-relaxed text-slate-600">
               Confidential numbers, financial IDs, and phone numbers are safeguarded with strict redaction layers.
             </p>
           </div>
@@ -485,8 +484,8 @@ export default function LandingPage({ onContinue }) {
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
             {/* Brand identity */}
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 flex-shrink-0">
-                <HardDrive size={17} className="stroke-[2.2]" />
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-[#bd1e1e] text-white shadow-sm">
+                <ShieldCheck size={17} className="stroke-[2.2]" />
               </div>
               <div>
                 <span className="font-heading text-sm font-bold text-slate-900 tracking-tight block">
@@ -512,10 +511,10 @@ export default function LandingPage({ onContinue }) {
               <button
                 type="button"
                 onClick={() => setActivePolicyModal("privacy")}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 shadow-2xs hover:bg-blue-100 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200/80 shadow-2xs hover:bg-rose-100 transition-all cursor-pointer"
                 title="View No Query Storage Policy"
               >
-                <Lock size={12} className="text-blue-600" />
+                <Lock size={12} className="text-[#bd1e1e]" />
                 No Query Storage Policy
               </button>
               <button
@@ -548,7 +547,7 @@ export default function LandingPage({ onContinue }) {
               <span className="text-slate-300 hidden sm:inline">•</span>
             <Link
                 href="/privacy-policy"
-                className="text-slate-600 hover:text-blue-600 font-medium transition-colors cursor-pointer hover:underline"
+                className="text-slate-600 hover:text-[#bd1e1e] font-medium transition-colors cursor-pointer hover:underline"
               >
                 Privacy Policy
             </Link>
@@ -556,14 +555,14 @@ export default function LandingPage({ onContinue }) {
             <button
               type="button"
               onClick={() => setActivePolicyModal("security")}
-              className="text-slate-600 hover:text-blue-600 font-medium transition-colors cursor-pointer hover:underline"
+              className="text-slate-600 hover:text-[#bd1e1e] font-medium transition-colors cursor-pointer hover:underline"
             >
               Security Standards
             </button>
             <span className="text-slate-300 hidden sm:inline">•</span>
             <Link
               href="/terms-of-service"
-              className="text-slate-600 hover:text-blue-600 font-medium transition-colors cursor-pointer hover:underline"
+              className="text-slate-600 hover:text-[#bd1e1e] font-medium transition-colors cursor-pointer hover:underline"
             >
               Terms of Service
             </Link>

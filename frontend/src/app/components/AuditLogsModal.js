@@ -36,8 +36,8 @@ export default function AuditLogsModal({ isOpen, onClose, logs }) {
               <p className="text-[11px] mt-0.5 text-slate-400">All analyzed files have complied with privacy standards.</p>
             </div>
           ) : (
-            <div className="border border-slate-200/80 rounded-xl overflow-hidden">
-              <table className="w-full text-xs border-collapse">
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+              <table className="w-full min-w-[640px] border-collapse text-xs">
                 <thead>
                   <tr className="text-left text-slate-500 bg-slate-50/80 border-b border-slate-200/80">
                     <th className="py-2.5 px-3.5 font-semibold">File Name</th>

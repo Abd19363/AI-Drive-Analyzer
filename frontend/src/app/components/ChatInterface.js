@@ -86,6 +86,9 @@ export default function ChatInterface({
   selectedFileIds = [],
   onDeselectFile,
   isGeneralMode = false,
+  compactWorkspace = false,
+  renderSidebar,
+  workspacePanel = null,
 }) {
   const [messages, setMessages] = useState(() => [getWelcomeMessage(isGeneralMode)]);
   const [inputQuery, setInputQuery] = useState("");
@@ -165,6 +168,19 @@ export default function ChatInterface({
             if (Array.isArray(sData.messages) && sData.messages.length > 0) {
               setMessages(sData.messages);
               localStorage.setItem(`ai_drive_session_msgs_${targetSession.id}`, JSON.stringify(sData.messages));
+            } else {
+              const welcomeMessages = [
+                {
+                  ...getWelcomeMessage(isGeneralMode),
+                  id: `welcome-${Date.now()}`,
+                  time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                },
+              ];
+              setMessages(welcomeMessages);
+              localStorage.setItem(
+                `ai_drive_session_msgs_${targetSession.id}`,
+                JSON.stringify(welcomeMessages)
+              );
             }
           }
         } else {
@@ -823,25 +839,58 @@ export default function ChatInterface({
     (sessions.length === 0 ? "No Active Chat" : "Active Chat");
 
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs flex flex-col h-[700px] overflow-hidden">
+    <div
+      className={
+        renderSidebar
+          ? `grid grid-cols-1 gap-3 p-3 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)] ${
+              isGeneralMode
+                ? "md:h-[calc(100dvh-4.5rem)]"
+                : "md:h-[calc(100dvh-3rem)]"
+            } md:min-h-[620px]`
+          : "contents"
+      }
+    >
+      {renderSidebar?.({
+        sessions,
+        activeSessionId,
+        onSelectSession: handleSelectSession,
+        onImportSession: handleOpenImportModal,
+        onExportSession: handleExportSession,
+        onDeleteSession: handleDeleteSession,
+        onCreateSession: () => createNewSession("New Chat"),
+      })}
+      <div className={`bg-white border border-slate-200/80 rounded-2xl shadow-xs flex flex-col overflow-hidden ${
+        compactWorkspace
+          ? "h-[calc(100dvh-4rem)] min-h-[560px] md:h-full md:min-h-0"
+          : "h-[700px]"
+      }`}>
+      {workspacePanel ? (
+        <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
+          {workspacePanel}
+        </div>
+      ) : (
+      <>
       {/* 0. Top Chat Sessions Navigation Bar */}
-      <div className="px-6 py-2.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/60">
+      {(!compactWorkspace || isGeneralMode) && (
+      <div className={`flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 ${
+        compactWorkspace ? "px-3 py-2 sm:px-4" : "px-6 py-2.5"
+      }`}>
         <div className="relative" ref={sessionMenuRef}>
           <button
             type="button"
             onClick={() => setIsSessionMenuOpen(!isSessionMenuOpen)}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-all shadow-2xs cursor-pointer"
+            className="inline-flex min-w-0 items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-all hover:bg-slate-50 cursor-pointer"
             title="Switch chat session"
           >
-            <MessageSquare size={13} className="text-blue-600 flex-shrink-0" />
-            <span className="truncate max-w-[180px] sm:max-w-[240px]">
+            <MessageSquare size={13} className="flex-shrink-0 text-[#bd1e1e]" />
+            <span className="truncate max-w-[100px] sm:max-w-[180px]">
               {currentSessionTitle}
             </span>
             <ChevronDown size={13} className="text-slate-400 flex-shrink-0" />
           </button>
 
           {isSessionMenuOpen && (
-            <div className="absolute left-0 mt-1.5 w-80 bg-white border border-slate-200 rounded-xl shadow-lg z-50 py-1.5 animate-fade-in">
+            <div className="absolute left-0 z-50 mt-1.5 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg animate-fade-in">
               <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100">
                 <span>{isGeneralMode ? "General Chats" : "Drive Chats"} ({sessions.length})</span>
                 <div className="flex items-center gap-2">
@@ -914,31 +963,37 @@ export default function ChatInterface({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        {isGeneralMode && (
+          <span className="hidden rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 sm:inline-flex">
+            General Reasoning Mode
+          </span>
+        )}
+
+        <div className="flex flex-shrink-0 items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={handleOpenImportModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 cursor-pointer sm:px-3"
             title={`Import a chat session from ${isGeneralMode ? "Google Drive mode" : "General Questions"}`}
           >
-            <ArrowDownToLine size={13} className="text-indigo-600" />
+            <ArrowDownToLine size={13} className="text-[#bd1e1e]" />
             <span className="hidden sm:inline">Import</span>
           </button>
 
           <button
             type="button"
             onClick={() => createNewSession("New Chat")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 cursor-pointer sm:px-3"
             title="Create a new chat session"
           >
-            <Plus size={13} className="text-blue-600" />
+            <Plus size={13} className="text-[#bd1e1e]" />
             <span className="hidden sm:inline">New Chat</span>
           </button>
 
           <button
             type="button"
             onClick={handleClearChat}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-medium text-slate-600 transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2 py-1.5 text-xs font-medium text-slate-600 shadow-2xs transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer sm:px-3"
             title="Clear current chat messages"
           >
             <RotateCcw size={12} />
@@ -946,13 +1001,16 @@ export default function ChatInterface({
           </button>
         </div>
       </div>
+      )}
 
       {/* Google Drive Document Pipeline & Discovery Banners (Only in Drive Mode) */}
       {!isGeneralMode && (
         <>
           {/* 1. Stepper Bar */}
-          <div className="px-6 pt-3 pb-2">
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1">
+          <div className={`px-4 sm:px-6 pt-3 pb-2 ${compactWorkspace ? "flex items-center justify-between gap-3" : ""}`}>
+            <div className={`flex items-center gap-2 overflow-x-auto scrollbar-none py-1 ${
+              compactWorkspace ? "min-w-0 flex-1" : ""
+            }`}>
               {PIPELINE_STEPS.map((step, idx) => {
                 const state = getStepState(step.key, currentStep);
                 const isFirst = idx === 0 && !currentStep; // Highlight first step as idle default
@@ -962,7 +1020,9 @@ export default function ChatInterface({
                 return (
                   <div key={step.key} className="flex items-center gap-2 flex-shrink-0">
                     <div
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                      className={`inline-flex items-center gap-1.5 rounded-full py-1 font-medium transition-all ${
+                        compactWorkspace ? "px-2 text-[10px]" : "px-3 text-xs"
+                      } ${
                         isActive
                           ? "bg-blue-50/80 border border-blue-200 text-blue-700 font-semibold shadow-2xs"
                           : isCompleted
@@ -981,7 +1041,11 @@ export default function ChatInterface({
                       >
                         {isCompleted ? "✓" : step.stepNum}
                       </span>
-                      <span>{step.label}</span>
+                      <span>
+                        {compactWorkspace
+                          ? ["Finding Files", "Privacy Check", "Reading", "Answer"][idx]
+                          : step.label}
+                      </span>
                     </div>
 
                     {idx < PIPELINE_STEPS.length - 1 && (
@@ -991,10 +1055,35 @@ export default function ChatInterface({
                 );
               })}
             </div>
+            {compactWorkspace && (
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                  Smart Index Mode
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  className="inline-flex items-center justify-center rounded-full border border-slate-200 px-2 py-1 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                  title="Clear current chat messages"
+                  aria-label="Clear current chat messages"
+                >
+                  <RotateCcw size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => createNewSession("New Chat")}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#bd1e1e] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#a71919] transition-colors"
+                  title="Create a new chat session"
+                >
+                  <Plus size={12} />
+                  <span className="hidden sm:inline">New Chat</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 2. Target Files / Auto-Discovery Banner */}
-          <div className="px-6 pt-1">
+          {!compactWorkspace && <div className="px-6 pt-1">
             {selectedFiles.length > 0 ? (
               <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs text-blue-950 overflow-x-auto scrollbar-none">
                 <span className="flex items-center gap-1 font-semibold text-blue-700 flex-shrink-0">
@@ -1036,16 +1125,16 @@ export default function ChatInterface({
                 </span>
               </div>
             )}
-          </div>
+          </div>}
         </>
       )}
 
       {/* 3. Messages Stream */}
       <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5 scrollbar-thin scrollbar-thumb-slate-200">
-        {!activeSessionId || sessions.length === 0 ? (
+        {(!activeSessionId || sessions.length === 0) && (!compactWorkspace || isGeneralMode) ? (
           <div className="flex-1 flex flex-col items-center justify-center py-20 px-4 text-center my-auto animate-fade-in">
-            <div className="w-16 h-16 rounded-3xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 mb-4 shadow-sm shadow-blue-500/10">
-              <MessageSquare size={32} />
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl border border-rose-200/80 bg-rose-50 text-[#bd1e1e] shadow-sm shadow-red-900/10">
+              <MessageSquare size={30} />
             </div>
             <h3 className="font-heading text-lg font-bold text-slate-800 mb-1.5">
               {isGeneralMode ? "General Knowledge Assistant" : "No Active Chat Session"}
@@ -1058,14 +1147,14 @@ export default function ChatInterface({
             <button
               type="button"
               onClick={() => createNewSession("New Chat")}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-lg shadow-blue-500/25 active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#bd1e1e] px-6 py-3 text-xs font-bold text-white shadow-lg shadow-red-900/15 transition-all hover:bg-[#a71919] active:scale-95 cursor-pointer"
             >
               <Plus size={16} />
               <span>Start Chat</span>
             </button>
           </div>
         ) : (
-          messages.map((msg) => {
+          (messages.length > 0 ? messages : [getWelcomeMessage(isGeneralMode)]).map((msg) => {
           const isUser = msg.sender === "user";
 
           if (isUser) {
@@ -1303,7 +1392,9 @@ export default function ChatInterface({
       </div>
 
       {/* 4. Bottom Input Bar & Suggestion Pills (matching screenshot) */}
-      <div className="px-6 py-4 border-t border-slate-100 bg-white">
+      <div className={`border-t border-slate-100 bg-white ${
+        compactWorkspace ? "px-3 py-3 sm:px-5 sm:py-4" : "px-6 py-4"
+      }`}>
         <form onSubmit={handleSend} className="relative flex items-center">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -1328,7 +1419,7 @@ export default function ChatInterface({
             <button
               type="submit"
               disabled={isProcessing || !inputQuery.trim()}
-              className="w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white flex items-center justify-center transition-all shadow-sm shadow-blue-500/20 disabled:opacity-40 disabled:shadow-none cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#bd1e1e] text-white shadow-sm shadow-red-900/15 transition-all hover:bg-[#a71919] active:bg-[#991b1b] disabled:opacity-40 disabled:shadow-none cursor-pointer"
               title="Submit query"
             >
               <Send size={13} className="ml-0.5" />
@@ -1337,21 +1428,20 @@ export default function ChatInterface({
         </form>
 
         {/* Suggestion Pills below input (Only in Google Drive Mode) */}
-        {!isGeneralMode && (
+        {(
           <div className="flex items-center gap-1.5 mt-2.5 overflow-x-auto scrollbar-none text-xs">
             <span className="text-[11px] text-slate-400 font-medium mr-0.5 flex-shrink-0">
               Try asking:
             </span>
-            {[
-              "Summarize my documents",
-              "Find important agreements",
-              "Analyze my files",
-            ].map((suggestion) => (
+            {(isGeneralMode
+              ? ["Debug a Python function", "Draft an executive summary", "Explain system architecture"]
+              : ["Summarize my documents", "Find important agreements", "Analyze my files"]
+            ).map((suggestion) => (
               <button
                 key={suggestion}
                 type="button"
                 onClick={() => handleSuggestionClick(suggestion)}
-                className="text-[11px] text-slate-600 bg-white border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50 px-2.5 py-0.5 rounded-full shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
+                className="flex-shrink-0 rounded-full border border-slate-200/80 bg-white px-2.5 py-0.5 text-[11px] text-slate-600 shadow-2xs transition-colors hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
               >
                 {suggestion}
               </button>
@@ -1359,6 +1449,8 @@ export default function ChatInterface({
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* ── Import Session Modal (Cross-Mode & External File Import) ── */}
       {isImportModalOpen && (
@@ -1492,6 +1584,7 @@ export default function ChatInterface({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -1047,13 +1047,21 @@ async def get_user_activity_audit(
             assigned_tokens = user_obj.assigned_tokens or 50000
 
     tokens_consumed = 0
+    prompt_tokens_consumed = 0
+    completion_tokens_consumed = 0
     if target_user_id:
         consumed_res = await db.execute(
-            select(func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)).where(
-                QueryTelemetry.user_id == target_user_id
-            )
+            select(
+                func.coalesce(func.sum(QueryTelemetry.total_tokens), 0),
+                func.coalesce(func.sum(QueryTelemetry.prompt_tokens), 0),
+                func.coalesce(func.sum(QueryTelemetry.completion_tokens), 0),
+            ).where(QueryTelemetry.user_id == target_user_id)
         )
-        tokens_consumed = int(consumed_res.scalar() or 0)
+        consumed_row = consumed_res.first()
+        if consumed_row:
+            tokens_consumed = int(consumed_row[0] or 0)
+            prompt_tokens_consumed = int(consumed_row[1] or 0)
+            completion_tokens_consumed = int(consumed_row[2] or 0)
 
     if total_query_tokens_calc > tokens_consumed:
         tokens_consumed = total_query_tokens_calc
@@ -1090,6 +1098,8 @@ async def get_user_activity_audit(
         "token_stats": {
             "assigned_tokens": assigned_tokens,
             "tokens_consumed": tokens_consumed,
+            "prompt_tokens": prompt_tokens_consumed,
+            "completion_tokens": completion_tokens_consumed,
             "current_period_consumed": current_period_consumed,
             "tokens_left": tokens_left,
             "subscription_duration": sub_duration,

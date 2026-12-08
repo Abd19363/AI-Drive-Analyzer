@@ -98,6 +98,7 @@ export async function openGooglePicker({
     const builder = new google.picker.PickerBuilder()
       .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
       .enableFeature(google.picker.Feature.SUPPORT_DRIVES)
+      .setOrigin(window.location.protocol + "//" + window.location.host)
       .setOAuthToken(accessToken)
       .addView(docsView)
       .addView(allFilesView)
