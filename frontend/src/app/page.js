@@ -2,15 +2,34 @@
 
 import { useState, useEffect, useRef } from "react";
 import Navbar from "./components/Navbar";
-import DriveConnector from "./components/DriveConnector";
 import FileList from "./components/FileList";
 import ChatInterface from "./components/ChatInterface";
 import AuditLogsModal from "./components/AuditLogsModal";
 import AdminPortal from "./components/AdminPortal";
 import UserPortalAuth from "./components/UserPortalAuth";
+import UserPortalDashboard from "./components/UserPortalDashboard";
 import LandingPage from "./components/LandingPage";
 import { openGooglePicker } from "./utils/googlePicker";
-import { AlertCircle, CheckCircle2, X, AlertTriangle, LogOut, RefreshCw, HardDrive, Zap, Sparkles, ArrowRight, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  X,
+  AlertTriangle,
+  LogOut,
+  RefreshCw,
+  HardDrive,
+  Zap,
+  ArrowRight,
+  ShieldCheck,
+  User,
+  Shield,
+  ArrowLeft,
+  History,
+  MessageSquare,
+  Plus,
+  Download,
+  Trash2,
+} from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 
@@ -32,6 +51,7 @@ export default function Home() {
   const [currentPortal, setCurrentPortal] = useState("user"); // "user" | "admin"
   const [userId, setUserId] = useState(null);
   const [portalEmail, setPortalEmail] = useState("");
+  const [portalName, setPortalName] = useState("");
   const [googleEmail, setGoogleEmail] = useState("");
   const [isConnected, setIsConnected] = useState(false);
   const [driveFiles, setDriveFiles] = useState([]);
@@ -93,6 +113,7 @@ export default function Home() {
         checkUserStatus(urlUserId);
         window.history.replaceState({}, document.title, window.location.pathname);
       } else {
+        setPortalName(sessionStorage.getItem("ai_drive_user_name") || "");
         const storedId = sessionStorage.getItem("ai_drive_user_id");
         if (storedId) {
           setUserId(storedId);
@@ -108,6 +129,10 @@ export default function Home() {
       if (res.ok) {
         const data = await res.json();
         setPortalEmail(data.email || "");
+        setPortalName(
+          sessionStorage.getItem("ai_drive_user_name") ||
+            (data.email ? data.email.split("@")[0] : "")
+        );
         if (data.is_drive_connected && data.google_email) {
           setIsConnected(true);
           setGoogleEmail(data.google_email);
@@ -126,11 +151,13 @@ export default function Home() {
         sessionStorage.removeItem("ai_drive_user_id");
         sessionStorage.removeItem("ai_drive_user_email");
         sessionStorage.removeItem("ai_drive_user_token");
+        sessionStorage.removeItem("ai_drive_user_name");
         localStorage.removeItem("ai_drive_user_id");
         localStorage.removeItem("ai_drive_user_email");
         localStorage.removeItem("ai_drive_user_token");
         setUserId(null);
         setPortalEmail("");
+        setPortalName("");
         setGoogleEmail("");
         setIsConnected(false);
       }
@@ -142,23 +169,26 @@ export default function Home() {
   const handleUserAuthenticated = (data) => {
     setUserId(data.user_id);
     setPortalEmail(data.email || "");
+    const fullName = data.full_name || data.email?.split("@")[0] || "";
+    setPortalName(fullName);
+    if (fullName) {
+      sessionStorage.setItem("ai_drive_user_name", fullName);
+    }
+    setDriveError(null);
+    setSelectedFileIds([]);
     if (data.is_drive_connected && data.google_email) {
       setIsConnected(true);
       setGoogleEmail(data.google_email);
       fetchDriveFiles(data.user_id);
     } else {
       setIsConnected(false);
-      setAssistantMode(null);
-      sessionStorage.removeItem("ai_drive_assistant_mode");
       setGoogleEmail("");
+      setDriveFiles([]);
     }
     fetchDriveHistory(data.user_id);
     setAssistantMode(null);
     sessionStorage.removeItem("ai_drive_assistant_mode");
-    setNotification({
-      type: "success",
-      message: `Welcome, ${data.full_name || data.email}! Please select an assistant mode below.`,
-    });
+    setNotification(null);
   };
 
   const handleUserLogout = () => {
@@ -176,11 +206,13 @@ export default function Home() {
     sessionStorage.removeItem("ai_drive_user_id");
     sessionStorage.removeItem("ai_drive_user_email");
     sessionStorage.removeItem("ai_drive_user_token");
+    sessionStorage.removeItem("ai_drive_user_name");
     localStorage.removeItem("ai_drive_user_id");
     localStorage.removeItem("ai_drive_user_email");
     localStorage.removeItem("ai_drive_user_token");
     setUserId(null);
     setPortalEmail("");
+    setPortalName("");
     setGoogleEmail("");
     setIsConnected(false);
     setAssistantMode(null);
@@ -220,11 +252,13 @@ export default function Home() {
       sessionStorage.removeItem("ai_drive_user_id");
       sessionStorage.removeItem("ai_drive_user_email");
       sessionStorage.removeItem("ai_drive_user_token");
+      sessionStorage.removeItem("ai_drive_user_name");
       localStorage.removeItem("ai_drive_user_id");
       localStorage.removeItem("ai_drive_user_email");
       localStorage.removeItem("ai_drive_user_token");
       setUserId(null);
       setPortalEmail("");
+      setPortalName("");
       setNotification({
         type: "success",
         message: "Google Drive was disconnected and you have signed out successfully.",
@@ -659,7 +693,499 @@ export default function Home() {
     }
   };
 
+  const renderDriveSidebar = ({
+    sessions,
+    activeSessionId,
+    onSelectSession,
+    onImportSession,
+    onExportSession,
+    onDeleteSession,
+  }) => (
+    <aside className="flex flex-col gap-2.5 md:min-h-0 md:overflow-y-auto">
+      {isConnected ? (
+        <FileList
+          files={driveFiles}
+          historyFiles={historyFiles}
+          historyAccounts={historyAccounts}
+          googleEmail={googleEmail}
+          isLoading={isLoadingFiles}
+          isLoadingHistory={isLoadingHistory}
+          isReloading={isReloadingFiles}
+          driveError={driveError}
+          isConnected={isConnected}
+          onReconnect={handleConnectDrive}
+          onReloadFiles={handleReloadFiles}
+          onRefreshHistory={() => fetchDriveHistory(userId)}
+          onFetchFolderChildren={handleFetchFolderChildren}
+          onOpenGooglePicker={handleOpenGooglePicker}
+          isPickingFiles={isPickingFiles}
+          selectedFileIds={selectedFileIds}
+          onToggleSelectFile={handleToggleSelectFile}
+          onSelectAll={handleSelectAll}
+          onClearSelection={handleClearSelection}
+          compact
+          isDisconnecting={isDisconnecting}
+        />
+      ) : (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold text-slate-900">Drive Files</h2>
+            <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+              {driveFiles.length}
+            </span>
+          </div>
+          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] font-semibold text-amber-800">
+            <AlertTriangle size={11} />
+            Drive Disconnected
+          </div>
+          <p className="mb-2.5 text-[10px] leading-relaxed text-slate-500">
+            Connect Google Drive to browse and query your private files.
+          </p>
+          <button
+            type="button"
+            onClick={handleConnectDrive}
+            disabled={isConnecting}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#bd1e1e] px-2 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#a71919] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isConnecting ? (
+              <RefreshCw size={11} className="animate-spin" />
+            ) : (
+              <HardDrive size={11} />
+            )}
+            {isConnecting ? "Connecting to Google..." : "Connect Google Drive"}
+          </button>
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+            <History size={12} className="text-slate-500" />
+            Chat History
+            <span className="text-[10px] font-medium text-slate-400">{sessions.length}</span>
+          </h2>
+          <button
+            type="button"
+            onClick={onImportSession}
+            className="rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#bd1e1e]"
+            title="Import a chat session"
+            aria-label="Import a chat session"
+          >
+            <Download size={12} />
+          </button>
+        </div>
+        {sessions.length === 0 ? (
+          <p className="py-2 text-[10px] text-slate-400">No chat history yet.</p>
+        ) : (
+          <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+            {sessions.map((session) => (
+              <div
+                key={session.id}
+                className={`group flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 ${
+                  session.id === activeSessionId
+                    ? "bg-rose-50 text-[#9f1919]"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectSession(session.id)}
+                  className="min-w-0 flex-1 truncate text-left text-[10px] font-medium"
+                  title={session.title || "Untitled Chat"}
+                >
+                  {session.title || "Untitled Chat"}
+                  {session.id === activeSessionId ? " (Current)" : ""}
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => onExportSession(event, session.id)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-slate-700"
+                  title="Export session as JSON"
+                  aria-label={`Export ${session.title || "chat"} as JSON`}
+                >
+                  <Download size={10} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => onDeleteSession(event, session.id)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-rose-600"
+                  title="Delete chat session"
+                  aria-label={`Delete ${session.title || "chat"}`}
+                >
+                  <Trash2 size={10} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <nav className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs" aria-label="Portals">
+        <h2 className="mb-1.5 text-xs font-semibold text-slate-900">Portals</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setAssistantMode(null);
+            sessionStorage.removeItem("ai_drive_assistant_mode");
+          }}
+          className="flex w-full items-center gap-2 rounded-lg bg-rose-50 px-2 py-1.5 text-left text-[10px] font-medium text-[#9f1919]"
+        >
+          <User size={11} />
+          User Portal
+        </button>
+        <button
+          type="button"
+          onClick={() => setCurrentPortal("admin")}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <Shield size={11} />
+          Admin Portal
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowLanding(true)}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <ArrowLeft size={11} />
+          Main Page
+        </button>
+      </nav>
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-[9px] font-semibold text-white">
+            {(portalName || portalEmail || "U").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[10px] font-semibold text-slate-900">
+              {portalName || portalEmail.split("@")[0] || "User"}
+            </p>
+            <p className="truncate text-[9px] text-slate-500">{portalEmail}</p>
+          </div>
+        </div>
+        <div className="mt-2 flex gap-1">
+          <button
+            type="button"
+            onClick={handleOpenAuditModal}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-slate-100 px-1.5 py-1.5 text-[10px] font-semibold text-slate-600 transition-colors hover:bg-slate-200"
+          >
+            <ShieldCheck size={11} />
+            Security Audit
+          </button>
+          <button
+            type="button"
+            onClick={handleUserLogout}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-rose-50 px-1.5 py-1.5 text-[10px] font-semibold text-[#bd1e1e] transition-colors hover:bg-rose-100"
+          >
+            <LogOut size={11} />
+            Sign Out
+          </button>
+        </div>
+        {isConnected && (
+          <button
+            type="button"
+            onClick={handleDisconnectDrive}
+            disabled={isDisconnecting || isReloadingFiles || isPickingFiles}
+            className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-semibold text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+            title="Disconnect Google Drive"
+          >
+            {isDisconnecting ? (
+              <RefreshCw size={11} className="animate-spin" />
+            ) : (
+              <HardDrive size={11} />
+            )}
+            {isDisconnecting ? "Disconnecting..." : "Disconnect Google Drive"}
+          </button>
+        )}
+      </section>
+    </aside>
+  );
+
+  const renderGeneralSidebar = ({
+    sessions,
+    activeSessionId,
+    onSelectSession,
+    onImportSession,
+    onExportSession,
+    onDeleteSession,
+    onCreateSession,
+  }) => (
+    <aside className="flex flex-col gap-2.5 md:min-h-0 md:overflow-y-auto">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold text-slate-900">Conversations</h2>
+          <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+            {sessions.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onCreateSession}
+          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#bd1e1e] px-2 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#a71919]"
+        >
+          <Plus size={11} />
+          New Chat
+        </button>
+        {sessions.length === 0 ? (
+          <div className="rounded-xl bg-slate-50 px-2 py-3 text-center">
+            <MessageSquare size={14} className="mx-auto mb-1 text-slate-400" />
+            <p className="text-[10px] font-semibold text-slate-600">No Active Chat</p>
+            <p className="mt-0.5 text-[9px] text-slate-400">Start or import a session</p>
+            <button
+              type="button"
+              onClick={onImportSession}
+              className="mt-1 inline-flex items-center gap-1 text-[9px] font-medium text-[#bd1e1e] hover:text-[#a71919]"
+            >
+              <Download size={10} />
+              Import a session
+            </button>
+          </div>
+        ) : (
+          <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+            {sessions.map((session) => (
+              <div
+                key={session.id}
+                className={`group flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 ${
+                  session.id === activeSessionId
+                    ? "bg-rose-50 text-[#9f1919]"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectSession(session.id)}
+                  className="min-w-0 flex-1 truncate text-left text-[10px] font-medium"
+                  title={session.title || "Untitled Chat"}
+                >
+                  {session.title || "Untitled Chat"}
+                  {session.id === activeSessionId ? " (Current)" : ""}
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => onExportSession(event, session.id)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-slate-700"
+                  title="Export session as JSON"
+                  aria-label={`Export ${session.title || "chat"} as JSON`}
+                >
+                  <Download size={10} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => onDeleteSession(event, session.id)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-white hover:text-rose-600"
+                  title="Delete chat session"
+                  aria-label={`Delete ${session.title || "chat"}`}
+                >
+                  <Trash2 size={10} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className={`mt-2 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[9px] font-semibold ${
+          isConnected
+            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+            : "border border-amber-200 bg-amber-50 text-amber-800"
+        }`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-amber-500"}`} />
+          {isConnected ? `Drive Connected${googleEmail ? ` · ${googleEmail}` : ""}` : "Drive Disconnected"}
+        </div>
+      </section>
+
+      <nav className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs" aria-label="Portals">
+        <h2 className="mb-1.5 text-xs font-semibold text-slate-900">Portals</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setAssistantMode(null);
+            sessionStorage.removeItem("ai_drive_assistant_mode");
+          }}
+          className="flex w-full items-center gap-2 rounded-lg bg-rose-50 px-2 py-1.5 text-left text-[10px] font-medium text-[#9f1919]"
+        >
+          <User size={11} />
+          User Portal
+        </button>
+        <button
+          type="button"
+          onClick={() => setCurrentPortal("admin")}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <Shield size={11} />
+          Admin Portal
+        </button>
+        <button
+          type="button"
+          onClick={handleOpenAuditModal}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <ShieldCheck size={11} />
+          Security Audit
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowLanding(true)}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <ArrowLeft size={11} />
+          Main Page
+        </button>
+      </nav>
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-[9px] font-semibold text-white">
+            {(portalName || portalEmail || "U").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[10px] font-semibold text-slate-900">
+              {portalName || portalEmail.split("@")[0] || "User"}
+            </p>
+            <p className="truncate text-[9px] text-slate-500">{portalEmail}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleUserLogout}
+          className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-rose-50 px-1.5 py-1.5 text-[10px] font-semibold text-[#bd1e1e] transition-colors hover:bg-rose-100"
+        >
+          <LogOut size={11} />
+          Sign Out
+        </button>
+      </section>
+    </aside>
+  );
+
+  const driveWorkspaceHeader = (
+    <header className="relative z-30 flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-1.5 sm:px-5">
+      <div className="flex items-center gap-2">
+        <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#bd1e1e] text-white">
+          <ShieldCheck size={14} />
+        </div>
+        <span className="font-heading text-[11px] font-bold tracking-tight text-slate-900 sm:text-xs">
+          AI Drive Assistant
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-emerald-700">
+          <ShieldCheck size={9} />
+          Secure
+        </span>
+      </div>
+
+      <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-[#f1f1ef] p-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            setAssistantMode("drive");
+            sessionStorage.setItem("ai_drive_assistant_mode", "drive");
+          }}
+          aria-pressed={assistantMode === "drive"}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] font-semibold transition-colors sm:px-3 sm:text-[10px] ${
+            assistantMode === "drive"
+              ? "border border-slate-200/60 bg-white text-[#bd1e1e] shadow-xs"
+              : "text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <HardDrive size={11} />
+          <span className="sm:hidden">Drive</span>
+          <span className="hidden sm:inline">Drive Knowledge Base</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setAssistantMode("general");
+            sessionStorage.setItem("ai_drive_assistant_mode", "general");
+          }}
+          aria-pressed={assistantMode === "general"}
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] font-semibold transition-colors sm:px-3 sm:text-[10px] ${
+            assistantMode === "general"
+              ? "border border-slate-200/60 bg-white text-[#bd1e1e] shadow-xs"
+              : "text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <Zap size={11} />
+          <span className="sm:hidden">General</span>
+          <span className="hidden sm:inline">General Questions</span>
+        </button>
+      </div>
+    </header>
+  );
+
+  const driveConnectPanel = (
+    <div className="w-full max-w-2xl text-center animate-fade-in">
+      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-[#bd1e1e]">
+        <HardDrive size={30} />
+      </div>
+      <span className="mb-3 inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-0.5 text-[11px] font-bold text-[#9f1919]">
+        Google Drive Authorization Required
+      </span>
+      <h2 className="mb-2 font-heading text-2xl font-bold text-slate-900">
+        Connect Your Google Drive
+      </h2>
+      <p className="mx-auto mb-8 max-w-md text-xs leading-relaxed text-slate-600 sm:text-sm">
+        Authorize read-only access to your Google Drive to index documents, analyze financial spreadsheets, and chat with exact source citations.
+      </p>
+
+      <div className="mb-6 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
+        <button
+          type="button"
+          onClick={handleConnectDrive}
+          disabled={isConnecting}
+          className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-[#bd1e1e] px-8 py-3.5 text-xs font-bold text-white shadow-lg shadow-red-900/15 transition-all hover:bg-[#a71919] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          {isConnecting ? (
+            <>
+              <RefreshCw size={14} className="animate-spin" />
+              <span>Connecting to Google...</span>
+            </>
+          ) : (
+            <>
+              <HardDrive size={15} />
+              <span>Connect Google Drive</span>
+              <ArrowRight size={14} />
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAssistantMode("general");
+            sessionStorage.setItem("ai_drive_assistant_mode", "general");
+          }}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-3.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-100 sm:w-auto"
+        >
+          <Zap size={14} className="text-[#bd1e1e]" />
+          <span>Ask General Questions Instead</span>
+        </button>
+      </div>
+
+      <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2 text-[11px] text-slate-500">
+        <ShieldCheck size={14} className="text-emerald-600" />
+        <span>Scoped file access (drive.file) • Google Picker API • Zero persistent training</span>
+      </div>
+    </div>
+  );
+
   const selectedFilesList = driveFiles.filter((f) => selectedFileIds.includes(f.id));
+
+  const renderDriveChat = (workspacePanel = null) => (
+    <ChatInterface
+      userId={userId}
+      portalEmail={portalEmail}
+      onAskQuestion={handleAskQuestion}
+      onResponseDisplayed={handleResponseDisplayed}
+      onCancelQuery={handleCancelQuery}
+      onRecordFallbackDecision={handleRecordFallbackDecision}
+      isProcessing={isProcessingQuery}
+      currentStep={currentStep}
+      selectedFiles={selectedFilesList}
+      selectedFileIds={selectedFileIds}
+      onDeselectFile={handleDeselectFile}
+      isGeneralMode={false}
+      compactWorkspace
+      workspacePanel={workspacePanel}
+      renderSidebar={renderDriveSidebar}
+    />
+  );
 
   if (showLanding) {
     return (
@@ -685,27 +1211,40 @@ export default function Home() {
         />
       ) : (
         <>
-          <Navbar
-            isConnected={isConnected}
-            portalEmail={portalEmail}
-            googleEmail={googleEmail}
-            onRefresh={handleReloadFiles}
-            isRefreshing={isReloadingFiles}
-            onOpenAudit={handleOpenAuditModal}
-            currentPortal={currentPortal}
-            onSelectPortal={setCurrentPortal}
-            isUserAuthenticated={Boolean(userId)}
-            onUserLogout={handleUserLogout}
-            onGoToLanding={() => setShowLanding(true)}
-          />
+          {assistantMode !== "drive" && assistantMode !== "general" && !(userId && assistantMode === null) && (
+            <Navbar
+              isConnected={isConnected}
+              portalEmail={portalEmail}
+              googleEmail={googleEmail}
+              onRefresh={handleReloadFiles}
+              isRefreshing={isReloadingFiles}
+              onOpenAudit={handleOpenAuditModal}
+              currentPortal={currentPortal}
+              onSelectPortal={setCurrentPortal}
+              isUserAuthenticated={Boolean(userId)}
+              onUserLogout={handleUserLogout}
+              onGoToLanding={() => setShowLanding(true)}
+            />
+          )}
+          {userId && (assistantMode === "general" || (assistantMode === "drive" && !isConnected)) && driveWorkspaceHeader}
 
           {!userId ? (
             <UserPortalAuth onAuthenticated={handleUserAuthenticated} />
           ) : (
             <>
               {/* Notification banner (exact light mint styling from picture) */}
-              {notification && (
-                <div className="max-w-[1440px] mx-auto px-6 pt-3">
+              {notification &&
+                (assistantMode !== null || notification.type === "error") &&
+                !(
+                  assistantMode === "drive" &&
+                  isConnected &&
+                  notification.message === "Google Drive connected! Choose files or folders in Google Picker to load them."
+                ) && (
+                <div className={
+                  assistantMode === "drive"
+                    ? "mx-auto px-3 pt-3 md:fixed md:left-[284px] lg:left-[324px] md:right-4 md:top-14 md:z-40 md:px-0 md:pt-0"
+                    : "max-w-[1440px] mx-auto px-6 pt-3"
+                }>
                   <div
                     className={`flex items-center justify-between px-4 py-2.5 rounded-xl border text-xs font-medium animate-fade-in ${
                       notification.type === "error"
@@ -733,127 +1272,34 @@ export default function Home() {
 
               {/* ──────────────── ASSISTANT INQUIRY MODE SELECTION OR WORKSPACE ──────────────── */}
               {assistantMode === null ? (
-                /* 1. Mode Selection Screen (Shown upon signing in instead of chatbot) */
-                <div className="max-w-4xl mx-auto px-6 py-12 flex flex-col items-center animate-fade-in text-center my-auto">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200/90 text-xs text-blue-700 font-bold mb-4 shadow-2xs">
-                    <Sparkles size={14} className="text-blue-600" />
-                    <span>Choose Your Inquiry Mode</span>
-                  </div>
-
-                  <h2 className="font-heading text-2xl sm:text-3xl font-extrabold text-slate-900 mb-3 tracking-tight">
-                    How would you like to assist you today?
-                  </h2>
-                  <p className="text-slate-600 text-xs sm:text-sm max-w-xl mx-auto mb-10 leading-relaxed font-normal">
-                    Select an inquiry mode below to begin. You can seamlessly switch between your Google Drive files and general questions at any time.
-                  </p>
-
-                  {/* Two Main Option Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full text-left">
-                    {/* Option 1: Google Drive Knowledge Base */}
-                    <div
-                      onClick={() => {
-                        setAssistantMode("drive");
-                        sessionStorage.setItem("ai_drive_assistant_mode", "drive");
-                      }}
-                      className="group relative p-7 rounded-3xl bg-white border border-slate-200/90 shadow-md hover:shadow-xl hover:border-blue-400 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-5">
-                          <div className="w-12 h-12 rounded-2xl bg-blue-50 group-hover:bg-blue-600 text-blue-600 group-hover:text-white border border-blue-100 flex items-center justify-center transition-colors shadow-2xs">
-                            <HardDrive size={22} />
-                          </div>
-                          <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
-                            Document Grounded
-                          </span>
-                        </div>
-
-                        <h3 className="font-heading text-lg font-bold text-slate-900 group-hover:text-blue-600 transition-colors mb-2">
-                          Query Google Drive Documents
-                        </h3>
-                        <p className="text-xs text-slate-600 leading-relaxed mb-6">
-                          Search through your private Drive files, analyze complex spreadsheets, and retrieve cited answers with built-in zero-knowledge privacy.
-                        </p>
-
-                        <div className="space-y-2 text-xs text-slate-600 border-t border-slate-100 pt-4 mb-6">
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>Instant PDF, Sheet & Doc catalog navigation</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>Exact page & table source citations</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>Multi-layer zero-knowledge privacy filter</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 group-hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition-all cursor-pointer"
-                      >
-                        <span>{isConnected ? "Open Drive Knowledge Base" : "Connect Google Drive & Query"}</span>
-                        <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                      </button>
-                    </div>
-
-                    {/* Option 2: General Knowledge Questions */}
-                    <div
-                      onClick={() => {
-                        setAssistantMode("general");
-                        sessionStorage.setItem("ai_drive_assistant_mode", "general");
-                      }}
-                      className="group relative p-7 rounded-3xl bg-white border border-slate-200/90 shadow-md hover:shadow-xl hover:border-indigo-400 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-5">
-                          <div className="w-12 h-12 rounded-2xl bg-indigo-50 group-hover:bg-indigo-600 text-indigo-600 group-hover:text-white border border-indigo-100 flex items-center justify-center transition-colors shadow-2xs">
-                            <Zap size={22} />
-                          </div>
-                          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200">
-                            Zero Setup Required
-                          </span>
-                        </div>
-
-                        <h3 className="font-heading text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors mb-2">
-                          Ask General Questions
-                        </h3>
-                        <p className="text-xs text-slate-600 leading-relaxed mb-6">
-                          Get immediate answers for programming guidance, document drafting, mathematics, research, and general problem-solving without connecting Google Drive.
-                        </p>
-
-                        <div className="space-y-2 text-xs text-slate-600 border-t border-slate-100 pt-4 mb-6">
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>Instant reasoning powered by Gemini 2.5 Flash</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>No Google Drive connection required</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-                            <span>Interactive multi-session chat with auto-titling</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-indigo-600 group-hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-500/20 transition-all cursor-pointer"
-                      >
-                        <span>Start General Chat</span>
-                        <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <UserPortalDashboard
+                  fullName={portalName}
+                  email={portalEmail}
+                  isConnected={isConnected}
+                  isConnecting={isConnecting}
+                  onConnectDrive={handleConnectDrive}
+                  onQueryDrive={() => {
+                    setAssistantMode("drive");
+                    sessionStorage.setItem("ai_drive_assistant_mode", "drive");
+                  }}
+                  onStartGeneralChat={() => {
+                    setAssistantMode("general");
+                    sessionStorage.setItem("ai_drive_assistant_mode", "general");
+                  }}
+                  onOpenAdmin={() => setCurrentPortal("admin")}
+                  onOpenAudit={handleOpenAuditModal}
+                  onBackToLanding={() => setShowLanding(true)}
+                  onSignOut={handleUserLogout}
+                />
               ) : (
                 /* 2. Main Assistant Workspace (Drive Mode or General Mode) */
-                <div className="max-w-[1440px] mx-auto px-6 py-4 flex flex-col gap-4 animate-fade-in">
+                <div className={
+                  assistantMode === "drive"
+                    ? "animate-fade-in"
+                    : "max-w-[1440px] mx-auto w-full px-3 sm:px-6 py-3 flex flex-col gap-3 animate-fade-in"
+                }>
                   {/* Mode Navigation Bar */}
+                  {assistantMode === null && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-slate-400">Current Mode:</span>
@@ -906,120 +1352,82 @@ export default function Home() {
                       </button>
                     </div>
                   </div>
+                  )}
 
                   {/* ── Mode 1: Google Drive Knowledge Base ── */}
                   {assistantMode === "drive" && (
                     <>
-                      {/* If NOT connected: Show the clean Connect Google Drive view */}
-                      {!isConnected ? (
-                        <div className="max-w-2xl mx-auto py-12 px-6 text-center animate-fade-in bg-white rounded-3xl border border-slate-200/90 shadow-xl my-4">
-                          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 mx-auto mb-4 shadow-sm">
-                            <HardDrive size={30} />
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 px-3 py-0.5 rounded-full border border-blue-200 mb-3">
-                            Google Drive Authorization Required
-                          </span>
-                          <h2 className="font-heading text-2xl font-bold text-slate-900 mb-2">
-                            Connect Your Google Drive
-                          </h2>
-                          <p className="text-slate-600 text-xs sm:text-sm max-w-md mx-auto mb-8 leading-relaxed">
-                            Authorize read-only access to your Google Drive to index documents, analyze financial spreadsheets, and chat with exact source citations.
-                          </p>
-
-                          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-6">
-                            <button
-                              type="button"
-                              onClick={handleConnectDrive}
-                              disabled={isConnecting}
-                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-lg shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-50"
-                            >
-                              {isConnecting ? (
-                                <>
-                                  <RefreshCw size={14} className="animate-spin" />
-                                  <span>Connecting to Google...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <HardDrive size={15} />
-                                  <span>Connect Google Drive</span>
-                                  <ArrowRight size={14} />
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAssistantMode("general");
-                                sessionStorage.setItem("ai_drive_assistant_mode", "general");
-                              }}
-                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-200 transition-all cursor-pointer"
-                            >
-                              <Zap size={14} className="text-indigo-600" />
-                              <span>Ask General Questions Instead</span>
-                            </button>
-                          </div>
-
-                          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500">
-                            <ShieldCheck size={14} className="text-emerald-600" />
-                            <span>Scoped file access (drive.file) • Google Picker API • Zero persistent training</span>
-                          </div>
-                        </div>
-                      ) : (
-                        /* If Connected: Show Drive connector banner + 2-Column Catalog & Chat */
+                      {!isConnected ? renderDriveChat(driveConnectPanel) : (
+                        /* Connected Drive workspace */
                         <>
-                          <DriveConnector
-                            isConnected={isConnected}
+                          <header className="relative z-30 flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-1.5 sm:px-5">
+                            <div className="flex items-center gap-2">
+                              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#bd1e1e] text-white">
+                                <ShieldCheck size={14} />
+                              </div>
+                              <span className="font-heading text-[11px] font-bold tracking-tight text-slate-900 sm:text-xs">
+                                AI Drive Assistant
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-emerald-700">
+                                <ShieldCheck size={9} />
+                                Secure
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-[#f1f1ef] p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAssistantMode("drive");
+                                  sessionStorage.setItem("ai_drive_assistant_mode", "drive");
+                                }}
+                                aria-pressed={assistantMode === "drive"}
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] font-semibold transition-colors sm:px-3 sm:text-[10px] ${
+                                  assistantMode === "drive"
+                                    ? "border border-slate-200/60 bg-white text-[#bd1e1e] shadow-xs"
+                                    : "text-slate-500 hover:text-slate-800"
+                                }`}
+                              >
+                                <HardDrive size={11} />
+                                <span className="sm:hidden">Drive</span>
+                                <span className="hidden sm:inline">Drive Knowledge Base</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAssistantMode("general");
+                                  sessionStorage.setItem("ai_drive_assistant_mode", "general");
+                                }}
+                                aria-pressed={assistantMode === "general"}
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9px] font-semibold transition-colors sm:px-3 sm:text-[10px] ${
+                                  assistantMode === "general"
+                                    ? "border border-slate-200/60 bg-white text-[#bd1e1e] shadow-xs"
+                                    : "text-slate-500 hover:text-slate-800"
+                                }`}
+                              >
+                                <Zap size={11} />
+                                <span className="sm:hidden">General</span>
+                                <span className="hidden sm:inline">General Questions</span>
+                              </button>
+                            </div>
+                          </header>
+
+                          <ChatInterface
+                            userId={userId}
                             portalEmail={portalEmail}
-                            googleEmail={googleEmail}
-                            onConnect={handleConnectDrive}
-                            onDisconnect={handleDisconnectDrive}
-                            onReloadFiles={handleReloadFiles}
-                            onOpenGooglePicker={handleOpenGooglePicker}
-                            isLoading={isConnecting}
-                            isDisconnecting={isDisconnecting}
-                            isReloading={isReloadingFiles}
-                            isPickingFiles={isPickingFiles}
+                            onAskQuestion={handleAskQuestion}
+                            onResponseDisplayed={handleResponseDisplayed}
+                            onCancelQuery={handleCancelQuery}
+                            onRecordFallbackDecision={handleRecordFallbackDecision}
+                            isProcessing={isProcessingQuery}
+                            currentStep={currentStep}
+                            selectedFiles={selectedFilesList}
+                            selectedFileIds={selectedFileIds}
+                            onDeselectFile={handleDeselectFile}
+                            isGeneralMode={false}
+                            compactWorkspace
+                            renderSidebar={renderDriveSidebar}
                           />
-
-                          <div className="grid grid-cols-1 lg:grid-cols-[330px_1fr] gap-5 items-start">
-                            <FileList
-                              files={driveFiles}
-                              historyFiles={historyFiles}
-                              historyAccounts={historyAccounts}
-                              googleEmail={googleEmail}
-                              isLoading={isLoadingFiles}
-                              isLoadingHistory={isLoadingHistory}
-                              isReloading={isReloadingFiles}
-                              driveError={driveError}
-                              isConnected={isConnected}
-                              onReconnect={handleConnectDrive}
-                              onReloadFiles={handleReloadFiles}
-                              onRefreshHistory={() => fetchDriveHistory(userId)}
-                              onFetchFolderChildren={handleFetchFolderChildren}
-                              onOpenGooglePicker={handleOpenGooglePicker}
-                              isPickingFiles={isPickingFiles}
-                              selectedFileIds={selectedFileIds}
-                              onToggleSelectFile={handleToggleSelectFile}
-                              onSelectAll={handleSelectAll}
-                              onClearSelection={handleClearSelection}
-                            />
-
-                            <ChatInterface
-                              userId={userId}
-                              portalEmail={portalEmail}
-                              onAskQuestion={handleAskQuestion}
-                              onResponseDisplayed={handleResponseDisplayed}
-                              onCancelQuery={handleCancelQuery}
-                              onRecordFallbackDecision={handleRecordFallbackDecision}
-                              isProcessing={isProcessingQuery}
-                              currentStep={currentStep}
-                              selectedFiles={selectedFilesList}
-                              selectedFileIds={selectedFileIds}
-                              onDeselectFile={handleDeselectFile}
-                              isGeneralMode={false}
-                            />
-                          </div>
                         </>
                       )}
                     </>
@@ -1027,7 +1435,7 @@ export default function Home() {
 
                   {/* ── Mode 2: General Knowledge Questions ── */}
                   {assistantMode === "general" && (
-                    <div className="max-w-5xl mx-auto w-full animate-fade-in">
+                    <div className="w-full animate-fade-in">
                       <ChatInterface
                         userId={userId}
                         portalEmail={portalEmail}
@@ -1041,6 +1449,8 @@ export default function Home() {
                         selectedFileIds={[]}
                         onDeselectFile={() => {}}
                         isGeneralMode={true}
+                        compactWorkspace
+                        renderSidebar={renderGeneralSidebar}
                       />
                     </div>
                   )}

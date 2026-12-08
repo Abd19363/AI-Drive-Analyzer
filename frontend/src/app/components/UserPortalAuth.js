@@ -15,7 +15,7 @@ import {
   Eye,
   EyeOff,
   Sparkles,
-  HardDrive,
+  FolderCog,
 } from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
@@ -213,37 +213,37 @@ export default function UserPortalAuth({ onAuthenticated }) {
   };
 
   return (
-    <div className="max-w-[1440px] mx-auto px-6 py-12 flex flex-col items-center justify-center min-h-[72vh]">
-      <div className="w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-8 shadow-xl shadow-slate-200/50 relative overflow-hidden animate-fade-in">
+    <div className="mx-auto flex min-h-[calc(100vh-48px)] max-w-[1440px] flex-col items-center justify-center bg-[#f7f7f6] px-4 py-8">
+      <div className="relative w-full max-w-[300px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-5 py-5 shadow-sm animate-fade-in sm:px-[21px]">
         {/* Top Header */}
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 mb-3.5">
-            <HardDrive size={26} className="stroke-[2.2]" />
+        <div className="mb-4 flex flex-col items-center text-center">
+          <div className="mb-2.5 flex h-[38px] w-[38px] items-center justify-center rounded-xl bg-[#bd1e1e] text-white">
+            <FolderCog size={20} className="stroke-[2.2]" />
           </div>
-          <h2 className="font-heading text-lg font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+          <h2 className="flex items-center gap-1.5 font-heading text-[13px] font-bold tracking-tight text-slate-900">
             User Portal Gateway
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200/80">
-              <ShieldCheck size={11} className="stroke-[2.5]" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-emerald-700">
+              <ShieldCheck size={9} className="stroke-[2.5]" />
               PROTECTED
             </span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1 max-w-[310px]">
+          <p className="mt-1.5 max-w-[250px] text-[9px] leading-[1.55] text-slate-600">
             Password-protected user access for private Google Drive analysis, AI synthesis, and confidential query isolation.
           </p>
         </div>
 
         {/* Tab Switcher: Sign In vs Create Account (hidden during forgot-password flow) */}
         {authMode !== "forgot" && (
-          <div className="flex items-center p-1 bg-slate-100/90 rounded-xl mb-5 border border-slate-200/60">
+          <div className="mb-4 flex items-center rounded-full bg-[#f1f1ef] p-1">
             <button
               type="button"
               onClick={() => {
                 setAuthMode("login");
                 resetFormState();
               }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              className={`flex-1 rounded-full py-1.5 text-[9px] font-semibold transition-all ${
                 authMode === "login"
-                  ? "bg-white text-slate-900 shadow-2xs border border-slate-200/50"
+                  ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -255,9 +255,9 @@ export default function UserPortalAuth({ onAuthenticated }) {
                 setAuthMode("register");
                 resetFormState();
               }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              className={`flex-1 rounded-full py-1.5 text-[9px] font-semibold transition-all ${
                 authMode === "register"
-                  ? "bg-white text-slate-900 shadow-2xs border border-slate-200/50"
+                  ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -285,9 +285,9 @@ export default function UserPortalAuth({ onAuthenticated }) {
             MODE 1: USER SIGN IN FORM
            ───────────────────────────────────────────────────────────── */}
         {authMode === "login" && (
-          <form onSubmit={handleLogin} className="flex flex-col gap-3.5">
+          <form onSubmit={handleLogin} className="flex flex-col gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              <label className="mb-1 block text-[9px] font-semibold text-slate-800">
                 Email Address
               </label>
               <div className="relative">
@@ -297,15 +297,15 @@ export default function UserPortalAuth({ onAuthenticated }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="user@example.com"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-1 focus:ring-blue-100 outline-none transition-all"
+                  className="w-full rounded-md border border-slate-200/80 bg-[#f1f1ef] py-[7px] pl-8 pr-3.5 text-[9px] text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-[#bd1e1e] focus:bg-white focus:ring-1 focus:ring-rose-100"
                 />
-                <Mail size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <Mail size={12} className="absolute left-2.5 top-2 text-slate-500" />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-semibold text-slate-700">
+                <label className="text-[9px] font-semibold text-slate-800">
                   Password
                 </label>
                 <button
@@ -315,7 +315,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
                     setForgotPhase("email");
                     resetFormState();
                   }}
-                  className="text-[11px] font-medium text-blue-600 hover:text-blue-800 transition-colors"
+                  className="text-[9px] font-medium text-[#bd1e1e] transition-colors hover:text-[#991b1b]"
                 >
                   Forgot password?
                 </button>
@@ -327,13 +327,13 @@ export default function UserPortalAuth({ onAuthenticated }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-10 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-600 focus:ring-1 focus:ring-blue-100 outline-none transition-all"
+                  className="w-full rounded-md border border-slate-200/80 bg-[#f1f1ef] py-[7px] pl-8 pr-9 text-[9px] text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-[#bd1e1e] focus:bg-white focus:ring-1 focus:ring-rose-100"
                 />
-                <Lock size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <Lock size={12} className="absolute left-2.5 top-2 text-slate-500" />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-2 text-slate-500 hover:text-slate-700"
                 >
                   {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
@@ -343,18 +343,18 @@ export default function UserPortalAuth({ onAuthenticated }) {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.99] transition-all disabled:opacity-50 shadow-md shadow-blue-500/20"
+              className="mt-1 flex w-full items-center justify-center gap-2 rounded-full bg-[#bd1e1e] py-2 text-[9px] font-bold text-white transition-all hover:bg-[#a71919] active:scale-[0.99] disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <ArrowRight size={14} />
+                <ArrowRight size={12} />
               )}
               {loading ? "Signing in..." : "Sign In to User Portal"}
             </button>
 
-            <div className="mt-3 pt-3 border-t border-slate-100 text-center">
-              <p className="text-[11px] text-slate-400">
+            <div className="mt-1.5 border-t border-slate-100 pt-2.5 text-center">
+              <p className="text-[9px] text-slate-500">
                 New user?{" "}
                 <button
                   type="button"
@@ -362,7 +362,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
                     setAuthMode("register");
                     resetFormState();
                   }}
-                  className="text-blue-600 font-semibold hover:underline"
+                  className="font-semibold text-[#bd1e1e] hover:underline"
                 >
                   Create an account
                 </button>
@@ -601,13 +601,13 @@ export default function UserPortalAuth({ onAuthenticated }) {
             )}
           </div>
         )}
-        <div className="mt-4 pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400">
+        <div className="mt-3 border-t border-slate-100 pt-2.5 text-center text-[8px] leading-relaxed text-slate-500">
           By signing in or registering, you agree to our{" "}
-          <Link href="/terms-of-service" className="text-blue-600 hover:underline font-medium">
+          <Link href="/terms-of-service" className="font-medium text-[#bd1e1e] hover:underline">
             Terms of Service
           </Link>{" "}
           and{" "}
-          <Link href="/privacy-policy" className="text-blue-600 hover:underline font-medium">
+          <Link href="/privacy-policy" className="font-medium text-[#bd1e1e] hover:underline">
             Privacy Policy
           </Link>
         </div>

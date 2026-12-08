@@ -1,4 +1,32 @@
 /** @type {import('tailwindcss').Config} */
+const brandPalette = {
+  50: "#fef2f2",
+  100: "#fee2e2",
+  200: "#fecaca",
+  300: "#fca5a5",
+  400: "#f87171",
+  500: "#dc2626",
+  600: "#bd1e1e",
+  700: "#a71919",
+  800: "#991b1b",
+  900: "#7f1d1d",
+  950: "#450a0a",
+};
+
+const neutralPalette = {
+  50: "#f7f7f6",
+  100: "#f1f1ef",
+  200: "#e2e8f0",
+  300: "#cbd5e1",
+  400: "#94a3b8",
+  500: "#64748b",
+  600: "#475569",
+  700: "#334155",
+  800: "#1e293b",
+  900: "#0f172a",
+  950: "#020617",
+};
+
 module.exports = {
   content: [
     "./src/pages/**/*.{js,jsx}",
@@ -11,22 +39,31 @@ module.exports = {
         sans: ["Plus Jakarta Sans", "sans-serif"],
         heading: ["Outfit", "sans-serif"],
       },
+      borderRadius: {
+        "3xl": "1.25rem",
+      },
       colors: {
+        blue: brandPalette,
+        slate: neutralPalette,
+        indigo: neutralPalette,
+        purple: neutralPalette,
+        sky: neutralPalette,
+        cyan: neutralPalette,
         brand: {
-          50: "#eff6ff",
-          100: "#dbeafe",
-          500: "#3b82f6",
-          600: "#2563eb",
-          700: "#1d4ed8",
+          50: brandPalette[50],
+          100: brandPalette[100],
+          500: brandPalette[500],
+          600: brandPalette[600],
+          700: brandPalette[700],
         },
         primary: {
-          DEFAULT: "#2563eb",
-          light: "#3b82f6",
-          dark: "#1d4ed8",
+          DEFAULT: "#bd1e1e",
+          light: "#dc2626",
+          dark: "#a71919",
         },
         accent: {
-          cyan: "#0284c7",
-          purple: "#7c3aed",
+          cyan: "#64748b",
+          purple: "#475569",
         },
         status: {
           passed: "#059669",

@@ -66,6 +66,28 @@ class UserResetPasswordRequest(BaseModel):
     new_password: str
 
 
+async def _disconnect_google_account_for_user(db: AsyncSession, user_id) -> bool:
+    """Remove any stored GoogleAccount OAuth credentials and query/catalog caches for a user."""
+    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
+    google_accs = acc_res.scalars().all()
+    if not google_accs:
+        clear_file_catalog_cache(str(user_id))
+        return False
+
+    await db.execute(
+        delete(QueryAnswerCache).where(QueryAnswerCache.user_id == user_id)
+    )
+    acc_ids = [str(acc.id) for acc in google_accs]
+    await db.execute(
+        delete(GoogleAccount).where(GoogleAccount.user_id == user_id)
+    )
+    await db.commit()
+    clear_file_catalog_cache(str(user_id))
+    for acc_id in acc_ids:
+        clear_file_catalog_cache(acc_id)
+    return True
+
+
 # ─────────────────────────────────────────────────────────────
 # User Authentication & Password Reset Endpoints
 # ─────────────────────────────────────────────────────────────
@@ -114,8 +136,8 @@ async def user_register(payload: UserRegisterRequest, db: AsyncSession = Depends
         await db.commit()
         await db.refresh(user)
 
-    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user.id))
-    google_acc = acc_res.scalars().first()
+    # Always require a fresh Google Drive connection upon portal registration/sign-in
+    await _disconnect_google_account_for_user(db, user.id)
 
     token = create_user_token(str(user.id), user.email)
     return {
@@ -124,8 +146,8 @@ async def user_register(payload: UserRegisterRequest, db: AsyncSession = Depends
         "user_id": str(user.id),
         "email": user.email,
         "full_name": user.full_name,
-        "is_drive_connected": google_acc is not None,
-        "google_email": google_acc.email if google_acc else None,
+        "is_drive_connected": False,
+        "google_email": None,
     }
 
 
@@ -156,8 +178,9 @@ async def user_login(payload: UserLoginRequest, db: AsyncSession = Depends(get_d
             detail="Incorrect password. Please verify your password or use 'Forgot password?'.",
         )
 
-    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user.id))
-    google_acc = acc_res.scalars().first()
+    # Always disconnect any leftover Google Drive session on User Portal login
+    # so every user must explicitly connect Google Drive after signing in.
+    await _disconnect_google_account_for_user(db, user.id)
 
     token = create_user_token(str(user.id), user.email)
     return {
@@ -166,8 +189,8 @@ async def user_login(payload: UserLoginRequest, db: AsyncSession = Depends(get_d
         "user_id": str(user.id),
         "email": user.email,
         "full_name": user.full_name or user.email.split("@")[0],
-        "is_drive_connected": google_acc is not None,
-        "google_email": google_acc.email if google_acc else None,
+        "is_drive_connected": False,
+        "google_email": None,
     }
 
 
@@ -334,20 +357,9 @@ async def disconnect_google_drive(user_id: str = Query(...), db: AsyncSession = 
     Revokes Google Drive access by removing the stored OAuth credentials.
     The user account itself is preserved so they can reconnect later.
     """
-    acc_res = await db.execute(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
-    google_acc = acc_res.scalars().first()
-
-    if not google_acc:
+    disconnected = await _disconnect_google_account_for_user(db, user_id)
+    if not disconnected:
         raise HTTPException(status_code=404, detail="No connected Google Drive account found.")
-
-    await db.execute(
-        delete(QueryAnswerCache).where(QueryAnswerCache.user_id == user_id)
-    )
-    acc_id = str(google_acc.id)
-    await db.delete(google_acc)
-    await db.commit()
-    clear_file_catalog_cache(str(user_id))
-    clear_file_catalog_cache(acc_id)
 
     print(f"[AUTH] Google Drive disconnected for user_id={user_id}")
     return {"success": True, "message": "Google Drive disconnected successfully."}

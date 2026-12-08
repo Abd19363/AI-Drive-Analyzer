@@ -46,6 +46,8 @@ export default function FileList({
   onToggleSelectFile,
   onSelectAll,
   onClearSelection,
+  compact = false,
+  isDisconnecting = false,
 }) {
   const [searchFilter, setSearchFilter] = useState("");
   const [activeTab, setActiveTab] = useState("all"); // "all", "folders", "docs", "sheets", "pdfs", "history"
@@ -95,7 +97,7 @@ export default function FileList({
 
   if (isLoading) {
     return (
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs">
+      <div className={`bg-white border border-slate-200/80 rounded-2xl ${compact ? "p-3" : "p-5"} shadow-xs`}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-heading text-sm font-bold text-slate-900">Drive Catalog</h3>
           <span className="text-[10px] font-medium text-slate-400 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-full">
@@ -112,7 +114,7 @@ export default function FileList({
 
   if (driveError) {
     return (
-      <div className="bg-white border border-amber-300 rounded-2xl p-5 shadow-xs">
+      <div className={`bg-white border border-amber-300 rounded-2xl ${compact ? "p-3" : "p-5"} shadow-xs`}>
         <div className="flex items-center gap-2 text-amber-700 mb-2">
           <ShieldAlert size={18} className="flex-shrink-0 text-amber-600" />
           <h3 className="font-heading text-sm font-bold text-slate-900">Drive Permission Required</h3>
@@ -244,6 +246,54 @@ export default function FileList({
     rootDisplayItems.length > 0 &&
     rootDisplayItems.every((f) => selectedFileIds.includes(f.id));
 
+  const filterTabs = [
+    { key: "all", label: "All Files" },
+    { key: "folders", label: "Folders" },
+    { key: "docs", label: "Docs" },
+    { key: "sheets", label: "Sheets" },
+    { key: "pdfs", label: "PDFs" },
+    { key: "history", label: "History", count: historyFiles.length },
+  ];
+
+  const renderFilterTab = (tab) => {
+    const isActive = activeTab === tab.key;
+    return (
+      <button
+        key={tab.key}
+        type="button"
+        onClick={() => {
+          setActiveTab(tab.key);
+          if (tab.key === "history" && onRefreshHistory) {
+            onRefreshHistory();
+          }
+        }}
+        className={`inline-flex items-center gap-1 font-medium rounded-lg transition-all flex-shrink-0 cursor-pointer ${
+          compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]"
+        } ${
+          isActive
+            ? tab.key === "history"
+              ? "bg-indigo-50 text-indigo-800 font-semibold shadow-2xs border border-indigo-200/80"
+              : "bg-slate-100 text-slate-900 font-semibold shadow-2xs border border-slate-200/60"
+            : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
+        }`}
+      >
+        {tab.key === "history" && <History size={11} />}
+        <span>{tab.label}</span>
+        {typeof tab.count === "number" && tab.count > 0 && (
+          <span
+            className={`text-[9px] px-1.5 py-0.2 rounded-full font-semibold ${
+              isActive
+                ? "bg-indigo-100 text-indigo-800"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {tab.count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   const getFileIcon = (file, isExpanded = false) => {
     if (isFolder(file)) {
       return isExpanded ? (
@@ -283,7 +333,9 @@ export default function FileList({
               onToggleSelectFile(file.id);
             }
           }}
-          className={`group cursor-pointer flex items-center justify-between px-3 py-2 rounded-xl border transition-all duration-150 select-none ${
+          className={`group cursor-pointer flex items-center justify-between rounded-xl border transition-all duration-150 select-none ${
+            compact ? "px-2 py-1" : "px-3 py-2"
+          } ${
             isSelected
               ? "bg-blue-50/70 border-blue-200 text-slate-900 shadow-2xs"
               : isFolderItem && isExpanded
@@ -292,7 +344,7 @@ export default function FileList({
           }`}
         >
           {/* Checkbox & File / Folder Info */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className={`flex items-center min-w-0 ${compact ? "gap-1.5" : "gap-2.5"}`}>
             <button
               type="button"
               onClick={(e) => {
@@ -310,7 +362,7 @@ export default function FileList({
             </button>
 
             <div
-              className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border ${
+              className={`${compact ? "w-5 h-5 rounded-md" : "w-7 h-7 rounded-lg"} flex items-center justify-center flex-shrink-0 border ${
                 isFolderItem
                   ? "bg-amber-50 border-amber-100/80"
                   : "bg-slate-50 border-slate-100"
@@ -321,7 +373,7 @@ export default function FileList({
 
             <div className="min-w-0">
               <p
-                className={`text-xs truncate max-w-[150px] ${
+                className={`${compact ? "text-[11px]" : "text-xs"} truncate max-w-[150px] ${
                   isSelected || (isFolderItem && isExpanded)
                     ? "font-semibold text-slate-900"
                     : "font-medium text-slate-800"
@@ -350,7 +402,7 @@ export default function FileList({
                     in: {file.folder_name}
                   </span>
                 )}
-                {(file.google_email || googleEmail) && (
+                {!compact && (file.google_email || googleEmail) && (
                   <span
                     className="inline-flex items-center gap-0.5 text-[9px] text-slate-500 bg-slate-100/90 px-1.5 py-0.2 rounded truncate max-w-[125px]"
                     title={`Account: ${file.google_email || googleEmail}`}
@@ -455,11 +507,13 @@ export default function FileList({
     return (
       <div
         key={`${file.db_id || file.id}-${accountLabel}`}
-        className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-slate-100 bg-slate-50/40 hover:bg-slate-50 hover:border-slate-200 transition-all"
+        className={`flex items-center justify-between border border-slate-100 bg-slate-50/40 hover:bg-slate-50 hover:border-slate-200 transition-all ${
+          compact ? "px-2 py-1.5 rounded-lg" : "px-3 py-2.5 rounded-xl"
+        }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className={`flex items-center min-w-0 ${compact ? "gap-1.5" : "gap-2.5"}`}>
           <div
-            className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border ${
+            className={`${compact ? "w-5 h-5 rounded-md" : "w-7 h-7 rounded-lg"} flex items-center justify-center flex-shrink-0 border ${
               isFolderItem
                 ? "bg-amber-50 border-amber-100/80"
                 : "bg-white border-slate-200/80"
@@ -469,12 +523,14 @@ export default function FileList({
           </div>
 
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-800 truncate max-w-[180px]" title={file.name}>
+            <p className={`${compact ? "text-[11px]" : "text-xs"} font-medium text-slate-800 truncate max-w-[180px]`} title={file.name}>
               {file.name}
             </p>
-            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+            <div className={`flex items-center gap-1.5 flex-wrap ${compact ? "mt-0.5" : "mt-1"}`}>
               <span
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.5 rounded-md truncate max-w-[175px]"
+                className={`inline-flex items-center gap-1 font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/80 rounded-md truncate max-w-[175px] ${
+                  compact ? "text-[9px] px-1 py-0" : "text-[10px] px-1.5 py-0.5"
+                }`}
                 title={`Belongs to: ${accountLabel}`}
               >
                 <Mail size={9} className="flex-shrink-0 text-indigo-500" />
@@ -532,25 +588,36 @@ export default function FileList({
   };
 
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col gap-3 min-h-[580px]">
+    <div className={`bg-white border border-slate-200/80 rounded-2xl shadow-xs flex flex-col ${
+      compact ? "p-3 gap-2 min-h-0 shrink-0" : "p-5 gap-3 min-h-[580px]"
+    }`}>
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-heading text-sm font-bold text-slate-900">
-              Drive Catalog
+              {compact ? "Drive Files" : "Drive Catalog"}
             </h3>
             <span className="text-[10px] font-medium text-slate-500 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-full">
-              {getTabCountLabel()}
+              {compact ? files.length : getTabCountLabel()}
             </span>
           </div>
           {googleEmail && !isHistoryTab ? (
-            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 truncate" title={googleEmail}>
+            <p className={`text-slate-500 flex items-center gap-1 truncate ${
+              compact ? "min-w-0 text-[10px] mt-0" : "text-[11px] mt-0.5"
+            }`} title={googleEmail}>
               <Mail size={10} className="text-emerald-600 flex-shrink-0" />
               <span className="truncate">Active: <span className="font-medium text-slate-700">{googleEmail}</span></span>
             </p>
           ) : (
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-normal">
+            <p
+              className={`text-slate-400 leading-normal ${
+                compact ? "text-[10px] mt-0 truncate" : "text-[11px] mt-0.5"
+              }`}
+              title={isHistoryTab
+                ? "Files from previously connected Gmail accounts."
+                : "Select file(s) to query, or ask without selecting to auto-discover."}
+            >
               {isHistoryTab
                 ? "Files from previously connected Gmail accounts."
                 : "Select file(s) to query, or ask without selecting to auto-discover."}
@@ -560,7 +627,21 @@ export default function FileList({
 
         {/* Right Header Actions */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          {isConnected && onOpenGooglePicker && (
+          {compact && isConnected && (
+            <>
+              <button
+                type="button"
+                onClick={onReloadFiles}
+                disabled={isReloading || isLoading || isPickingFiles || isDisconnecting}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                title="Reload Google Drive files"
+                aria-label="Reload Google Drive files"
+              >
+                <RefreshCw size={11} className={isReloading ? "animate-spin" : ""} />
+              </button>
+            </>
+          )}
+          {!compact && isConnected && onOpenGooglePicker && (
             <button
               type="button"
               onClick={onOpenGooglePicker}
@@ -577,7 +658,7 @@ export default function FileList({
             </button>
           )}
 
-          {isConnected && (
+          {!compact && isConnected && (
             <button
               type="button"
               onClick={onReloadFiles}
@@ -594,7 +675,7 @@ export default function FileList({
           )}
 
           {/* Selected badge */}
-          {selectedFileIds.length > 0 && (
+          {selectedFileIds.length > 0 && !compact && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 animate-fade-in flex-shrink-0">
               <CheckCircle2 size={12} />
               {selectedFileIds.length}
@@ -603,56 +684,42 @@ export default function FileList({
         </div>
       </div>
 
-      {/* Filter Tabs: All Files | Folders | Docs | Sheets | PDFs | History */}
-      <div className="flex items-center flex-wrap gap-1 pt-1 border-b border-slate-100 pb-2.5">
-        {[
-          { key: "all", label: "All Files" },
-          { key: "folders", label: "Folders" },
-          { key: "docs", label: "Docs" },
-          { key: "sheets", label: "Sheets" },
-          { key: "pdfs", label: "PDFs" },
-          { key: "history", label: "History", count: historyFiles.length },
-        ].map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
+      {compact && isConnected && (
+        <div className="flex items-center gap-1.5">
+          {onOpenGooglePicker && (
             <button
-              key={tab.key}
               type="button"
-              onClick={() => {
-                setActiveTab(tab.key);
-                if (tab.key === "history" && onRefreshHistory) {
-                  onRefreshHistory();
-                }
-              }}
-              className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg transition-all flex-shrink-0 cursor-pointer ${
-                isActive
-                  ? tab.key === "history"
-                    ? "bg-indigo-50 text-indigo-800 font-semibold shadow-2xs border border-indigo-200/80"
-                    : "bg-slate-100 text-slate-900 font-semibold shadow-2xs border border-slate-200/60"
-                  : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
-              }`}
+              onClick={onOpenGooglePicker}
+              disabled={isPickingFiles || isReloading || isDisconnecting}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#bd1e1e] px-2.5 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#a71919] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              title="Select files from Google Drive using Google Picker"
             >
-              {tab.key === "history" && <History size={11} />}
-              <span>{tab.label}</span>
-              {typeof tab.count === "number" && tab.count > 0 && (
-                <span
-                  className={`text-[9px] px-1.5 py-0.2 rounded-full font-semibold ${
-                    isActive
-                      ? "bg-indigo-100 text-indigo-800"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              )}
+              {isPickingFiles ? <Loader2 size={12} className="animate-spin" /> : <FolderPlus size={12} />}
+              <span>{isPickingFiles ? "Opening..." : "Select Files from Drive"}</span>
             </button>
-          );
-        })}
+          )}
+        </div>
+      )}
+
+      {/* Filter Tabs: All Files | Folders | Docs | Sheets | PDFs | History */}
+      <div className={`flex border-b border-slate-100 ${
+        compact
+          ? "flex-col items-stretch gap-0 pt-0 pb-1.5"
+          : "items-center flex-wrap gap-1 pt-1 pb-2.5"
+      }`}>
+        <div className={`flex items-center gap-1 ${
+          compact ? "overflow-x-auto flex-nowrap scrollbar-none" : "flex-wrap"
+        }`}>
+          {filterTabs.filter((tab) => tab.key !== "history").map(renderFilterTab)}
+        </div>
+        {compact
+          ? <div className="flex items-center">{renderFilterTab(filterTabs[filterTabs.length - 1])}</div>
+          : renderFilterTab(filterTabs[filterTabs.length - 1])}
       </div>
 
       {/* History Tab View */}
       {isHistoryTab ? (
-        <div className="flex flex-col gap-2.5">
+        <div className={`flex flex-col ${compact ? "gap-1.5" : "gap-2.5"}`}>
           {historyFiles.length > 0 && (
             <>
               <div className="relative">
@@ -665,7 +732,9 @@ export default function FileList({
                   placeholder="Search history by file or email..."
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-100 transition-all"
+                  className={`w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 ${
+                    compact ? "py-1" : "py-1.5"
+                  } text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-100 transition-all`}
                 />
                 {searchFilter && (
                   <button
@@ -723,8 +792,12 @@ export default function FileList({
               <span>Loading history...</span>
             </div>
           ) : historyFiles.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 px-3 text-center">
-              <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 mb-3">
+            <div className={`flex flex-col items-center justify-center px-3 text-center ${
+              compact ? "py-4" : "py-12"
+            }`}>
+              <div className={`rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 ${
+                compact ? "w-8 h-8 mb-1.5" : "w-11 h-11 mb-3"
+              }`}>
                 <History size={20} />
               </div>
               <p className="font-semibold text-slate-800 text-xs">No previous account history</p>
@@ -737,7 +810,9 @@ export default function FileList({
               No history files match your filter.
             </div>
           ) : (
-            <div className="flex flex-col gap-1.5 max-h-[430px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+            <div className={`flex flex-col gap-1.5 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 ${
+              compact ? "max-h-[180px]" : "max-h-[430px]"
+            }`}>
               {filteredHistoryFiles.map((item) => renderHistoryItem(item))}
             </div>
           )}
@@ -746,7 +821,7 @@ export default function FileList({
         <>
           {/* Search & Bulk selection if files exist */}
           {files.length > 0 && (
-            <div className="flex flex-col gap-2 pt-0.5">
+            <div className={`flex flex-col ${compact ? "gap-1 pt-0" : "gap-2 pt-0.5"}`}>
               <div className="relative">
                 <Search
                   size={13}
@@ -757,19 +832,52 @@ export default function FileList({
                   placeholder="Search files..."
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
-                  className="w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-100 transition-all"
+                  className={`w-full bg-slate-50/70 border border-slate-200/90 rounded-lg pl-7 ${
+                    compact ? "pr-20 py-1" : "pr-7 py-1.5"
+                  } text-xs text-slate-700 placeholder-slate-400 outline-none focus:border-blue-500 focus:bg-white focus:ring-1 focus:ring-blue-100 transition-all`}
                 />
                 {searchFilter && (
                   <button
                     onClick={() => setSearchFilter("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className={`absolute top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 ${
+                      compact ? "right-14" : "right-2"
+                    }`}
                   >
                     <X size={12} />
                   </button>
                 )}
+                {compact && (
+                  <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={allFilteredSelected ? onClearSelection : onSelectAll}
+                      className="rounded p-0.5 text-slate-500 hover:bg-slate-200/70 hover:text-[#bd1e1e]"
+                      title={allFilteredSelected ? "Deselect all files" : "Select all files"}
+                      aria-label={allFilteredSelected ? "Deselect all files" : "Select all files"}
+                    >
+                      <CheckCircle2 size={12} />
+                    </button>
+                    {selectedFileIds.length > 0 && (
+                      <span className="text-[9px] font-semibold tabular-nums text-slate-500">
+                        {selectedFileIds.length}
+                      </span>
+                    )}
+                    {selectedFileIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearSelection}
+                        className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Clear selection"
+                        aria-label="Clear selection"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
+              {!compact && <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
                 <button
                   type="button"
                   onClick={allFilteredSelected ? onClearSelection : onSelectAll}
@@ -786,14 +894,18 @@ export default function FileList({
                     Clear Selection
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
           )}
 
           {/* Empty State / File Tree List */}
           {files.length === 0 ? (
-            <div className="flex flex-col items-center justify-center my-auto py-12 px-2 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 mb-3 shadow-2xs">
+            <div className={`flex flex-col items-center justify-center my-auto px-2 text-center ${
+              compact ? "py-4" : "py-12"
+            }`}>
+              <div className={`rounded-2xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600 shadow-2xs ${
+                compact ? "w-8 h-8 mb-1.5" : "w-12 h-12 mb-3"
+              }`}>
                 <HardDrive size={22} className="stroke-[1.8]" />
               </div>
               <p className="font-semibold text-slate-800 text-xs">No files selected yet</p>
@@ -837,7 +949,9 @@ export default function FileList({
                 : `No items found in ${activeTab}.`}
             </div>
           ) : (
-            <div className="flex flex-col gap-1.5 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
+            <div className={`flex flex-col gap-1.5 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200 ${
+              compact ? "max-h-[220px] min-h-[72px]" : "max-h-[460px]"
+            }`}>
               {rootDisplayItems.map((item) => renderTreeItem(item, 0))}
             </div>
           )}

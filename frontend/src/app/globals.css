@@ -4,30 +4,82 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
 
+:root {
+  --app-background: #f7f7f6;
+  --app-surface: #ffffff;
+  --app-border: #e2e8f0;
+  --app-primary: #bd1e1e;
+  --app-primary-hover: #a71919;
+  --app-text: #1e293b;
+}
+
 @layer base {
   body {
-    @apply bg-[#f8fafc] text-slate-800 font-sans antialiased;
+    @apply text-slate-800 font-sans antialiased;
+    background-color: var(--app-background);
+    color: var(--app-text);
     min-height: 100vh;
   }
   h1, h2, h3, h4 {
     @apply font-heading text-slate-900;
   }
+  ::selection {
+    background: #fee2e2;
+    color: #7f1d1d;
+  }
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid rgb(189 30 30 / 65%);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-primary) #f1f1ef;
+  }
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  *::-webkit-scrollbar-track {
+    background: #f1f1ef;
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb {
+    min-height: 36px;
+    border: 2px solid #f1f1ef;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #dc2626, var(--app-primary-hover));
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--app-primary-hover);
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 @layer components {
   .glass-panel {
-    @apply bg-white border border-slate-200/80 rounded-2xl shadow-xs transition-all duration-200;
+    @apply rounded-2xl shadow-xs transition-all duration-200;
+    background-color: var(--app-surface);
+    border: 1px solid var(--app-border);
   }
   .glass-panel:hover {
     @apply border-slate-300;
   }
   .btn-primary {
-    @apply bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium px-4 py-2.5 rounded-xl
+    @apply text-white font-medium px-4 py-2.5 rounded-xl
            inline-flex items-center gap-2 cursor-pointer transition-all duration-150
-           shadow-sm shadow-blue-500/20 border-0 text-xs;
+           shadow-sm shadow-red-900/15 border-0 text-xs;
+    background-color: var(--app-primary);
   }
   .btn-primary:hover {
-    @apply shadow-md shadow-blue-500/25;
+    background-color: var(--app-primary-hover);
+    @apply shadow-md shadow-red-900/20;
   }
   .btn-primary:disabled {
     @apply opacity-50 cursor-not-allowed shadow-none;
@@ -55,7 +107,8 @@
     @apply max-w-[85%] px-4 py-3 rounded-2xl leading-relaxed text-xs;
   }
   .chat-bubble.user {
-    @apply self-end bg-blue-600 text-white rounded-tr-sm shadow-sm;
+    @apply self-end text-white rounded-tr-sm shadow-sm;
+    background-color: var(--app-primary);
   }
   .chat-bubble.ai {
     @apply self-start bg-white border border-slate-200/80 rounded-tl-sm shadow-xs text-slate-700;

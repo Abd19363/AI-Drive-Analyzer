@@ -75,6 +75,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
   const [isLoadingAudits, setIsLoadingAudits] = useState(false);
   const [auditSearch, setAuditSearch] = useState("");
   const [tokenStats, setTokenStats] = useState(null);
+  const [lastAuditSyncAt, setLastAuditSyncAt] = useState(null);
 
   // User Token Allocation states (Lead Admin)
   const [userTokenList, setUserTokenList] = useState([]);
@@ -444,6 +445,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
         const data = await res.json();
         setUserAudits(data.audits || []);
         setTokenStats(data.token_stats || null);
+        setLastAuditSyncAt(Date.now());
       }
     } catch (err) {
       console.error("Error loading audits:", err);
@@ -583,18 +585,22 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     }
   };
 
-  const renderAdminTopBar = (badgeText = "ADMIN PORTAL") => (
-    <header className="sticky top-0 z-50 flex items-center justify-between px-8 py-3.5 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+  const renderAdminTopBar = (badgeText = "ADMIN PORTAL") => {
+    const isUserAdminDashboard = badgeText === "USER ADMIN AUDITOR";
+    const isLeadAdminDashboard = badgeText === "LEAD ADMIN CONSOLE";
+
+    return (
+    <header className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-2 backdrop-blur-md sm:px-6 lg:px-8">
       <div 
         className="flex items-center gap-3 cursor-pointer group"
         onClick={onGoToLanding}
         title="View AI Drive Assistant Landing Page"
       >
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 group-hover:from-indigo-700 group-hover:to-purple-700 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 flex-shrink-0 transition-colors">
+        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#bd1e1e] text-white shadow-sm transition-colors group-hover:bg-[#a71919]">
           <Shield size={18} />
         </div>
         <div className="flex items-center gap-2.5">
-          <span className="font-heading text-base font-bold text-slate-900 tracking-tight group-hover:text-indigo-600 transition-colors">
+          <span className="font-heading text-base font-bold tracking-tight text-slate-900 transition-colors group-hover:text-[#bd1e1e]">
             AI Drive Assistant
           </span>
           <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -605,7 +611,31 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
       </div>
 
       {/* Portal Switcher Tabs in Admin Header */}
-      <div className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-2xs">
+      {isLeadAdminDashboard && (
+        <div className="order-3 flex w-full items-center justify-center rounded-full border border-slate-200/80 bg-slate-100/90 p-0.5 shadow-2xs sm:w-auto lg:order-none lg:rounded-xl lg:p-1">
+          <button
+            type="button"
+            onClick={() => setSuperAdminTab("metrics")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[10px] font-bold transition-all ${superAdminTab === "metrics" ? "border border-rose-200 bg-white text-[#bd1e1e] shadow-xs" : "text-slate-500 hover:text-slate-800"}`}
+          >
+            <Activity size={11} />
+            Technical Metrics &amp; Telemetry
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSuperAdminTab("tokens");
+              loadUserTokens();
+            }}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[10px] font-bold transition-all ${superAdminTab === "tokens" ? "border border-rose-200 bg-white text-[#bd1e1e] shadow-xs" : "text-slate-500 hover:text-slate-800"}`}
+          >
+            <Coins size={11} />
+            User Token Allocation &amp; Usage
+          </button>
+        </div>
+      )}
+
+      {!isUserAdminDashboard && !isLeadAdminDashboard && <div className="order-3 flex w-full items-center justify-center rounded-full border border-slate-200/80 bg-slate-100/90 p-0.5 shadow-2xs sm:w-auto lg:order-none lg:rounded-xl lg:p-1">
         {onGoToLanding && (
           <button
             type="button"
@@ -613,7 +643,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900 transition-all cursor-pointer group"
             title="Return to Main Page"
           >
-            <ArrowLeft size={13} className="text-slate-400 group-hover:text-indigo-600 group-hover:-translate-x-0.5 transition-all" />
+            <ArrowLeft size={13} className="text-slate-400 transition-all group-hover:-translate-x-0.5 group-hover:text-[#bd1e1e]" />
             <span><span className="hidden sm:inline">Back to </span>Main Page</span>
           </button>
         )}
@@ -628,27 +658,27 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
         </button>
         <button
           type="button"
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs border border-indigo-700 transition-all"
+          className="flex items-center gap-1.5 rounded-lg border border-[#a71919] bg-[#bd1e1e] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition-all"
           title="Currently active in Admin Portal"
         >
           <Shield size={13} className="text-white" />
           Admin Portal
         </button>
-      </div>
+      </div>}
 
-      <div className="flex items-center gap-2.5">
-        {onBackToUserPortal && (
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        {!isLeadAdminDashboard && onBackToUserPortal && (
           <button
             type="button"
             onClick={onBackToUserPortal}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 active:scale-[0.98] transition-all shadow-2xs"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-2xs transition-all hover:bg-slate-200 active:scale-[0.98]"
             title="Return to User Portal"
           >
             <ArrowLeft size={13} />
             Back to User Portal
           </button>
         )}
-        {adminProfile && (
+        {adminProfile && !isUserAdminDashboard && !isLeadAdminDashboard && (
           <button
             onClick={handleLogout}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-all"
@@ -660,7 +690,8 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
         )}
       </div>
     </header>
-  );
+    );
+  };
 
   // ─────────────────────────────────────────────────────────────
   // RENDER: Not Logged In (Admin Gateway Sign-In / Register)
@@ -671,17 +702,16 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     const isLeadSetupPending = isLeadRole && !hasSuperAdmin;
 
     return (
-      <div className="min-h-screen bg-slate-50/60 flex flex-col font-sans">
+      <div className="min-h-screen bg-[#f7f7f6] flex flex-col font-sans">
         {renderAdminTopBar("ADMIN GATEWAY")}
         <div className="max-w-[1440px] w-full mx-auto px-6 py-10 flex flex-col items-center justify-center flex-1">
           <div className="w-full max-w-lg bg-white border border-slate-200/90 rounded-3xl p-8 shadow-xl shadow-slate-200/50 relative overflow-hidden animate-fade-in">
             {/* Top Decorative Header */}
             <div className="flex flex-col items-center text-center mb-6">
               <div
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-lg mb-3.5 ${isLeadRole
-                  ? "bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-indigo-500/25"
-                  : "bg-gradient-to-tr from-blue-600 to-cyan-600 shadow-blue-500/25"
-                  }`}
+                className={`mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-lg ${
+                  isLeadRole ? "bg-[#bd1e1e] shadow-rose-900/20" : "bg-slate-700 shadow-slate-700/20"
+                }`}
               >
                 {isLeadRole ? <Shield size={26} className="stroke-[2.2]" /> : <Users size={26} className="stroke-[2.2]" />}
               </div>
@@ -710,11 +740,11 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                   }
                 }}
                 className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${isLeadRole
-                  ? "bg-white text-indigo-700 shadow-xs border border-indigo-100"
+                  ? "bg-white text-[#bd1e1e] shadow-xs border border-rose-100"
                   : "text-slate-500 hover:text-slate-800"
                   }`}
               >
-                <Shield size={14} className={isLeadRole ? "text-indigo-600" : "text-slate-400"} />
+                <Shield size={14} className={isLeadRole ? "text-[#bd1e1e]" : "text-slate-400"} />
                 Lead Admin
               </button>
               <button
@@ -726,11 +756,11 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                   setAuthMode("login");
                 }}
                 className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${!isLeadRole
-                  ? "bg-white text-blue-700 shadow-xs border border-blue-100"
+                  ? "bg-white text-[#bd1e1e] shadow-xs border border-rose-100"
                   : "text-slate-500 hover:text-slate-800"
                   }`}
               >
-                <Users size={14} className={!isLeadRole ? "text-blue-600" : "text-slate-400"} />
+                <Users size={14} className={!isLeadRole ? "text-[#bd1e1e]" : "text-slate-400"} />
                 User Admin
               </button>
             </div>
@@ -1182,184 +1212,229 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     const kpis = metricsData?.kpis || {};
 
     return (
-      <div className="min-h-screen bg-slate-50/60 flex flex-col font-sans">
+      <div className="min-h-screen bg-[#f7f7f6] flex flex-col font-sans sm:h-dvh sm:min-h-0 sm:overflow-hidden">
         {renderAdminTopBar("LEAD ADMIN CONSOLE")}
-        <div className="max-w-[1440px] w-full mx-auto px-6 py-6 flex flex-col gap-6 animate-fade-in flex-1">
-          {/* Top Header Card */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 to-blue-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 flex-shrink-0">
-                <Cpu size={22} className="stroke-[2.2]" />
+        <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-3 p-3 animate-fade-in sm:min-h-0 sm:grid-cols-[160px_minmax(0,1fr)] sm:p-4 md:grid-cols-[210px_minmax(0,1fr)]">
+          <aside className="flex flex-col gap-3 rounded-2xl bg-gradient-to-b from-violet-100/80 via-rose-50/70 to-slate-50 p-2 sm:min-h-0 sm:overflow-y-auto">
+            <section className="flex flex-[1.25] flex-col rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold text-slate-900">Console Scope</h2>
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[8px] font-bold tracking-wide text-[#9f1919]">
+                  LEAD ADMIN
+                </span>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="font-heading text-base font-bold text-slate-900">
-                    Lead Admin Control & Telemetry Console
-                  </h1>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    LEAD ADMIN
+              <div className="mb-3 rounded-xl bg-slate-100/80 p-2">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[9px] font-medium text-slate-600">Privacy Guardrail</span>
+                  <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-emerald-700">
+                    ACTIVE
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Technical metrics: latency, token usage, cache hit/miss, and user token budget allocations.
-                </p>
+                <p className="text-[9px] leading-relaxed text-slate-500">Queries &amp; answers redacted</p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
               <button
+                type="button"
                 onClick={() => {
                   loadMetrics();
                   loadUserTokens();
                 }}
                 disabled={isLoadingMetrics || isLoadingUserTokens}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-all"
+                className="mt-auto flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#bd1e1e] px-2 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#a71919] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <RefreshCw size={12} className={isLoadingMetrics || isLoadingUserTokens ? "animate-spin text-indigo-600" : ""} />
-                Refresh
+                <RefreshCw size={11} className={isLoadingMetrics || isLoadingUserTokens ? "animate-spin" : ""} />
+                Refresh Telemetry
               </button>
-            </div>
-          </div>
+            </section>
 
-          {/* Tab Switcher: Telemetry vs Token Allocation */}
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
-            <button
-              onClick={() => setSuperAdminTab("metrics")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${superAdminTab === "metrics"
-                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/20"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-            >
-              <Activity size={14} />
-              Technical Metrics & Telemetry
-            </button>
-            <button
-              onClick={() => {
-                setSuperAdminTab("tokens");
-                loadUserTokens();
-              }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${superAdminTab === "tokens"
-                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-500/20"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-            >
-              <Coins size={14} />
-              User Token Allocation & Usage
-            </button>
+            <nav className="flex flex-[1.15] flex-col justify-between rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm" aria-label="Portals">
+              <h2 className="text-xs font-semibold text-slate-900">Portals</h2>
+              <button
+                type="button"
+                onClick={onBackToUserPortal}
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50"
+              >
+                <User size={11} className="mt-0.5 flex-shrink-0 text-slate-600" />
+                <span>
+                  <span className="block text-[10px] font-medium text-slate-700">User Portal</span>
+                  <span className="block text-[9px] text-slate-500">Drive &amp; AI chat</span>
+                </span>
+              </button>
+              <div className="flex w-full items-start gap-2 rounded-lg bg-rose-50 px-2 py-1.5" aria-current="page">
+                <Shield size={11} className="mt-0.5 flex-shrink-0 text-[#9f1919]" />
+                <span>
+                  <span className="block text-[10px] font-semibold text-[#9f1919]">Admin Portal</span>
+                  <span className="block text-[9px] text-slate-500">Audit &amp; quotas</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToLanding}
+                className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50"
+              >
+                <ArrowLeft size={11} className="mt-0.5 flex-shrink-0 text-slate-600" />
+                <span>
+                  <span className="block text-[10px] font-medium text-slate-700">Main Page</span>
+                  <span className="block text-[9px] text-slate-500">Product overview</span>
+                </span>
+              </button>
+            </nav>
+
+            <section className="flex flex-1 flex-col rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-[9px] font-semibold text-white">
+                  {(adminProfile.full_name || adminProfile.email || "U").slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[10px] font-semibold text-slate-900">
+                    {adminProfile.full_name || adminProfile.email}
+                  </p>
+                  <p className="truncate text-[9px] text-slate-500">{adminProfile.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="mt-auto flex w-full items-center justify-center gap-1 rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-semibold text-[#bd1e1e] transition-colors hover:bg-rose-50"
+                title="Sign out of Admin Portal"
+              >
+                <LogOut size={11} />
+                Sign Out
+              </button>
+            </section>
+          </aside>
+
+          <main className="flex min-w-0 flex-col gap-3 sm:min-h-0 sm:overflow-y-auto">
+          {/* Top Header Card */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-3 shadow-xs flex flex-col md:flex-row md:items-center gap-3">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[#bd1e1e] text-white shadow-sm shadow-rose-900/15">
+                <Cpu size={17} className="stroke-[2.2]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="font-heading text-sm font-bold text-slate-900">
+                    Lead Admin Control & Telemetry Console
+                  </h1>
+                </div>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Technical metrics: latency, token usage, cache hit/miss, and user token budget allocations.
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Tab 1: Technical Metrics */}
           {superAdminTab === "metrics" && (
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              {/* Zero-Knowledge Privacy Notice */}
+              <div className="flex items-center gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/70 p-3 text-[10px] text-indigo-900">
+                <ShieldCheck size={16} className="flex-shrink-0 text-indigo-600" />
+                <span>
+                  <strong>Zero-Knowledge Lead Admin Privacy Guardrail:</strong> In compliance with security policy, query text and answer content of users are strictly redacted and never visible in the Lead Admin dashboard. Only technical telemetry is collected.
+                </span>
+              </div>
+
               {/* 5 KPI Metrics Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 min-[700px]:grid-cols-5">
                 {/* Metric 1: Latency */}
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">Average Latency</span>
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <Clock size={16} />
+                    <span className="text-[10px] font-semibold text-slate-500">Average Latency</span>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                      <Clock size={14} />
                     </div>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-slate-900">
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-lg font-extrabold text-slate-900">
                       {kpis.avg_latency_ms || 0}
                     </span>
-                    <span className="text-xs font-semibold text-slate-400">ms</span>
+                    <span className="text-[10px] font-semibold text-slate-400">ms</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">End-to-end response time</p>
+                  <p className="mt-1 text-[9px] text-slate-400">End-to-end response time</p>
                 </div>
 
                 {/* Metric 2: Tokens Used */}
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">Tokens Consumed</span>
-                    <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-                      <Zap size={16} />
+                    <span className="text-[10px] font-semibold text-slate-500">Tokens Consumed</span>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
+                      <Zap size={14} />
                     </div>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-slate-900">
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-lg font-extrabold text-slate-900">
                       {Number(kpis.total_tokens || 0).toLocaleString()}
                     </span>
-                    <span className="text-xs font-semibold text-slate-400">tokens</span>
+                    <span className="text-[10px] font-semibold text-slate-400">tokens</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="mt-1 text-[9px] text-slate-400">
                     P: {Number(kpis.prompt_tokens || 0).toLocaleString()} | C:{" "}
                     {Number(kpis.completion_tokens || 0).toLocaleString()}
                   </p>
                 </div>
 
                 {/* Metric 3: Estimated Gemini API Cost */}
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">Total API Cost</span>
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                      <DollarSign size={16} />
+                    <span className="text-[10px] font-semibold text-slate-500">Total API Cost</span>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                      <DollarSign size={14} />
                     </div>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <span className="text-2xl font-extrabold text-emerald-600 font-mono">
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="font-mono text-lg font-extrabold text-emerald-600">
                       {kpis.formatted_total_cost || `$${Number(kpis.total_cost_usd || 0).toFixed(4)}`}
                     </span>
-                    <span className="text-xs font-semibold text-slate-400">USD</span>
+                    <span className="text-[10px] font-semibold text-slate-400">USD</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="mt-1 text-[9px] text-slate-400">
                     Gemini API standard rates
                   </p>
                 </div>
 
                 {/* Metric 4: Cache Hit Ratio */}
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">Cache Hit Ratio</span>
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                      <Database size={16} />
+                    <span className="text-[10px] font-semibold text-slate-500">Cache Hit Ratio</span>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                      <Database size={14} />
                     </div>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-slate-900">
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-lg font-extrabold text-slate-900">
                       {kpis.cache_hit_ratio || 0}%
                     </span>
-                    <span className="text-xs font-semibold text-emerald-600 font-medium">
+                    <span className="text-[9px] font-semibold text-emerald-600">
                       {kpis.cache_hits || 0} hits
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="mt-1 text-[9px] text-slate-400">
                     {kpis.cache_misses || 0} misses out of {kpis.total_queries || 0} queries
                   </p>
                 </div>
 
                 {/* Metric 5: API Calls vs Cache */}
-                <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">LLM API Calls</span>
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                      <Sparkles size={16} />
+                    <span className="text-[10px] font-semibold text-slate-500">LLM API Calls</span>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                      <Sparkles size={14} />
                     </div>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-slate-900">
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-lg font-extrabold text-slate-900">
                       {kpis.api_calls || 0}
                     </span>
-                    <span className="text-xs font-semibold text-slate-400">Gemini calls</span>
+                    <span className="text-[9px] font-semibold text-slate-400">Gemini calls</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="mt-1 text-[9px] text-slate-400">
                     {kpis.cache_served || 0} served free from cache
                   </p>
                 </div>
               </div>
 
-              {/* Zero-Knowledge Privacy Notice */}
-              <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs text-indigo-900 flex items-center gap-2.5">
-                <ShieldCheck size={18} className="text-indigo-600 flex-shrink-0" />
-                <span>
-                  <strong>Zero-Knowledge Lead Admin Privacy Guardrail:</strong> In compliance with security policy, query text and answer content of users are strictly redacted and never visible in the Lead Admin dashboard. Only technical telemetry is collected.
-                </span>
-              </div>
-
               {/* Logged-In Users & Session Breakdown */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col gap-3">
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="font-heading text-sm font-bold text-slate-900">
@@ -1412,7 +1487,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
               </div>
 
               {/* Technical Telemetry Event Log */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col gap-3">
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                 <div>
                   <h3 className="font-heading text-sm font-bold text-slate-900">
                     Real-Time Technical Telemetry Logs
@@ -1820,7 +1895,8 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
               </div>
             </div>
           )}
-        </div>
+          </main>
+      </div>
       </div>
     );
   }
@@ -1836,6 +1912,21 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     : (tokenStats?.tokens_left !== undefined
         ? tokenStats.tokens_left
         : Math.max(0, assignedTokens - consumedTokens));
+  const remainingPercent = assignedTokens > 0
+    ? Math.min((remainingTokens / assignedTokens) * 100, 100)
+    : 0;
+  const [planCount, planUnit = "month"] = (tokenStats?.subscription_duration || "1_month").replace(/s$/, "").split("_");
+  const subscriptionPlan = `${planCount}-${planUnit.charAt(0).toUpperCase()}${planUnit.slice(1)} Plan`;
+  const elapsedSyncMinutes = lastAuditSyncAt === null
+    ? null
+    : Math.floor((Date.now() - lastAuditSyncAt) / 60000);
+  const syncLabel = elapsedSyncMinutes === null
+    ? "Waiting for first sync"
+    : elapsedSyncMinutes < 1
+      ? "Synced just now"
+      : elapsedSyncMinutes < 60
+        ? `Synced ${elapsedSyncMinutes}m ago`
+        : `Synced ${Math.floor(elapsedSyncMinutes / 60)}h ago`;
 
   const filteredAudits = userAudits.filter((a) => {
     const q = auditSearch.toLowerCase().trim();
@@ -1847,231 +1938,319 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
   });
 
   return (
-    <div className="min-h-screen bg-slate-50/60 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#f7f7f6] flex flex-col font-sans md:h-dvh md:min-h-0 md:overflow-hidden">
       {renderAdminTopBar("USER ADMIN AUDITOR")}
-      <div className="max-w-[1440px] w-full mx-auto px-6 py-6 flex flex-col gap-6 animate-fade-in flex-1">
-        {/* Header Banner */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 flex-shrink-0">
-              <FileText size={22} className="stroke-[2.2]" />
+      <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-3 p-3 animate-fade-in sm:p-4 md:min-h-0 md:grid-cols-[210px_minmax(0,1fr)]">
+        <aside className="flex flex-col gap-3 rounded-2xl bg-gradient-to-b from-violet-100/80 via-rose-50/70 to-slate-50 p-2 md:min-h-0 md:overflow-y-auto">
+          <section className="flex flex-[1.75] flex-col rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold text-slate-900">Audit Scope</h2>
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[8px] font-bold tracking-wide text-[#9f1919]">
+                USER ADMIN
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-heading text-base font-bold text-slate-900">
-                  User Admin Query Activity & Analysis Audit
-                </h1>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
-                  USER ADMIN
+            <div className="mb-2 rounded-xl bg-slate-100/80 p-2">
+              <div className="mb-1.5 flex items-center justify-between text-[10px]">
+                <span className="font-medium text-slate-600">Quota Remaining</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  {tokenStats ? `${remainingPercent.toFixed(1)}%` : "..."}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Logged in as: <strong>{adminProfile.email}</strong> ({adminProfile.full_name})
+              <div
+                className="mb-1.5 h-2 overflow-hidden rounded-full bg-white"
+                role="progressbar"
+                aria-label="Quota remaining"
+                aria-valuenow={Math.round(remainingPercent)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className={`h-full rounded-full transition-all ${isExpired ? "bg-rose-500" : "bg-emerald-500"}`}
+                  style={{ width: `${remainingPercent}%` }}
+                />
+              </div>
+              <p className="text-[9px] font-mono text-slate-500">
+                {tokenStats ? remainingTokens.toLocaleString() : "..."} / {tokenStats ? assignedTokens.toLocaleString() : "..."}
               </p>
             </div>
-          </div>
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-violet-100/70 px-2 py-1.5">
+                <p className="text-[9px] text-slate-600">Prompt</p>
+                <p className="font-mono text-[10px] font-semibold text-slate-900">
+                  {tokenStats?.prompt_tokens?.toLocaleString() ?? "..."}
+                </p>
+              </div>
+              <div className="rounded-lg bg-violet-100/70 px-2 py-1.5">
+                <p className="text-[9px] text-slate-600">Completion</p>
+                <p className="font-mono text-[10px] font-semibold text-slate-900">
+                  {tokenStats?.completion_tokens?.toLocaleString() ?? "..."}
+                </p>
+              </div>
+            </div>
+            <div className="mt-auto">
+              <button
+                type="button"
+                onClick={() => loadUserAudits()}
+                disabled={isLoadingAudits}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#bd1e1e] px-2 py-1.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#a71919] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw size={11} className={isLoadingAudits ? "animate-spin" : ""} />
+                Refresh Audits
+              </button>
+              <p className="mt-1.5 text-center text-[9px] text-slate-500">{syncLabel}</p>
+            </div>
+          </section>
 
-          <div className="flex items-center gap-2.5">
+          <nav className="flex flex-[1.45] flex-col justify-between rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm" aria-label="Portals">
+            <h2 className="text-xs font-semibold text-slate-900">Portals</h2>
             <button
-              onClick={() => loadUserAudits()}
-              disabled={isLoadingAudits}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-all"
+              type="button"
+              onClick={onBackToUserPortal}
+              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50"
             >
-              <RefreshCw size={12} className={isLoadingAudits ? "animate-spin text-blue-600" : ""} />
-              Refresh Audits
+              <User size={11} className="mt-0.5 flex-shrink-0 text-slate-600" />
+              <span>
+                <span className="block text-[10px] font-medium text-slate-700">User Portal</span>
+                <span className="block text-[9px] text-slate-500">Drive &amp; AI chat</span>
+              </span>
             </button>
-          </div>
-        </div>
+            <div className="flex w-full items-start gap-2 rounded-lg bg-rose-50 px-2 py-1.5" aria-current="page">
+              <Shield size={11} className="mt-0.5 flex-shrink-0 text-[#9f1919]" />
+              <span>
+                <span className="block text-[10px] font-semibold text-[#9f1919]">Admin Portal</span>
+                <span className="block text-[9px] text-slate-500">Audit &amp; quotas</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToLanding}
+              className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50"
+            >
+              <ArrowLeft size={11} className="mt-0.5 flex-shrink-0 text-slate-600" />
+              <span>
+                <span className="block text-[10px] font-medium text-slate-700">Main Page</span>
+                <span className="block text-[9px] text-slate-500">Product overview</span>
+              </span>
+            </button>
+          </nav>
 
-        {/* Token Budget Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Tokens Left (Remaining)</span>
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${tokenStats?.is_expired ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>
-                <Coins size={16} />
+          <section className="flex flex-1 flex-col rounded-2xl border border-violet-200/80 bg-white/90 p-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-[9px] font-semibold text-white">
+                {(adminProfile.full_name || adminProfile.email || "U").slice(0, 2).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-semibold text-slate-900">
+                  {adminProfile.full_name || adminProfile.email}
+                </p>
+                <p className="truncate text-[9px] text-slate-500">{adminProfile.email}</p>
               </div>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className={`text-2xl font-bold font-mono ${isExpired ? "text-rose-600" : "text-emerald-600"}`}>
-                {tokenStats ? remainingTokens.toLocaleString() : "..."}
-              </span>
-              <span className={`text-xs font-medium ${isExpired ? "text-rose-500" : "text-slate-400"}`}>
-                {isExpired ? "expired" : "available"}
+            <div className="my-2 flex items-center justify-between rounded-lg bg-violet-100/70 px-2 py-1.5">
+              <span className="text-[9px] font-medium text-slate-600">{subscriptionPlan}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${isExpired ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
+                {isExpired ? "Expired" : "Active"}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              {isExpired ? "Subscription duration has passed" : "Remaining balance (Quota - Consumed)"}
-            </p>
-          </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-auto flex w-full items-center justify-center gap-1 rounded-lg bg-slate-100 px-2 py-1.5 text-[10px] font-semibold text-[#bd1e1e] transition-colors hover:bg-rose-50"
+              title="Sign out of Admin Portal"
+            >
+              <LogOut size={11} />
+              Sign Out
+            </button>
+          </section>
+        </aside>
 
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Tokens Consumed</span>
-              <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <Activity size={16} />
+        <main className="flex min-w-0 flex-col gap-3 md:min-h-0 md:overflow-y-auto">
+          <section className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs sm:p-4">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[#bd1e1e] text-white shadow-sm shadow-red-900/15">
+              <FileText size={17} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-heading text-sm font-bold text-slate-900 sm:text-base">
+                User Admin Query Activity &amp; Analysis Audit
+              </h1>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500 sm:text-[11px]">
+                Review your questions asked, token usage breakdown, analyzed files, and the primary responding document for each query across your connected Google Drive files.
+              </p>
+              <p className="mt-1 text-[9px] text-slate-400">
+                Logged in as: <strong className="font-semibold text-slate-600">{adminProfile.email}</strong>
+                {adminProfile.full_name ? ` (${adminProfile.full_name})` : ""}
+              </p>
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-slate-500">Tokens Left</span>
+                <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${isExpired ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>
+                  <Coins size={14} />
+                </div>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className={`font-mono text-lg font-bold ${isExpired ? "text-rose-600" : "text-emerald-600"}`}>
+                  {tokenStats ? remainingTokens.toLocaleString() : "..."}
+                </span>
+                <span className="text-[10px] text-slate-400">available</span>
+              </div>
+              <p className="mt-0.5 text-[9px] leading-relaxed text-slate-500">Remaining balance (Quota - Consumed)</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-slate-500">Tokens Consumed</span>
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                  <Activity size={14} />
+                </div>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="font-mono text-lg font-bold text-slate-900">
+                  {tokenStats ? consumedTokens.toLocaleString() : "..."}
+                </span>
+                <span className="text-[10px] text-slate-400">total used</span>
+              </div>
+              <p className="mt-0.5 text-[9px] leading-relaxed text-slate-500">Combined prompt (P) &amp; completion (C) tokens</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-slate-500">Assigned Quota</span>
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                  <Zap size={14} />
+                </div>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="font-mono text-lg font-bold text-slate-900">
+                  {tokenStats ? assignedTokens.toLocaleString() : "..."}
+                </span>
+                <span className="text-[10px] text-slate-400">allocated</span>
+              </div>
+              <p className="mt-0.5 text-[9px] leading-relaxed text-slate-500">Total quota assigned by Lead Admin</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold text-slate-500">Subscription</span>
+                <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${isExpired ? "bg-rose-50 text-rose-600" : "bg-rose-50 text-[#bd1e1e]"}`}>
+                  <Clock size={14} />
+                </div>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+                <span className="text-sm font-bold capitalize text-slate-900">
+                  {(tokenStats?.subscription_duration || "1_month").replace("_", " ")}
+                </span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${isExpired ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800"}`}>
+                  {isExpired ? "Expired" : "Active"}
+                </span>
+              </div>
+              <p className={`mt-0.5 text-[9px] font-mono ${isExpired ? "font-semibold text-rose-600" : "text-slate-500"}`}>
+                {tokenStats?.token_expires_at
+                  ? `Exp: ${new Date(tokenStats.token_expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
+                  : "No expiry set"}
+              </p>
+            </div>
+          </section>
+
+          <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs sm:p-4">
+            <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="flex items-center gap-2 font-heading text-xs font-bold text-slate-900">
+                Document Query Audit Records
+                <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-500">
+                  {filteredAudits.length}
+                </span>
+              </h2>
+              <div className="relative w-full sm:max-w-[220px]">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search queries or files..."
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-[10px] text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-[#bd1e1e] focus:bg-white"
+                />
               </div>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono text-slate-900">
-                {tokenStats ? consumedTokens.toLocaleString() : "..."}
-              </span>
-              <span className="text-xs text-slate-400 font-medium">total used</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Combined prompt (P) & completion (C) tokens</p>
-          </div>
 
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Assigned Token Quota</span>
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <Zap size={16} />
-              </div>
-            </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono text-indigo-600">
-                {tokenStats ? assignedTokens.toLocaleString() : "..."}
-              </span>
-              <span className="text-xs text-slate-400 font-medium">allocated</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">Total quota assigned by Lead Admin</p>
-          </div>
-
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Subscription & Expiry</span>
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${tokenStats?.is_expired ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"}`}>
-                <Clock size={16} />
-              </div>
-            </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-base font-bold text-slate-900 capitalize">
-                {(tokenStats?.subscription_duration || "1_month").replace("_", " ")}
-              </span>
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${tokenStats?.is_expired ? "bg-rose-100 text-rose-800" : "bg-emerald-100 text-emerald-800"}`}>
-                {tokenStats?.is_expired ? "Expired" : "Active"}
-              </span>
-            </div>
-            <p className={`text-[11px] mt-1 font-mono ${tokenStats?.is_expired ? "text-rose-600 font-semibold" : "text-slate-400"}`}>
-              {tokenStats?.token_expires_at
-                ? `Exp: ${new Date(tokenStats.token_expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
-                : "No expiry set"}
-            </p>
-          </div>
-        </div>
-
-        {/* Scope Explanation Card */}
-        <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck size={20} className="text-blue-600 flex-shrink-0" />
-            <span>
-              <strong>User Activity & Document Audit:</strong> Review your questions asked, token usage breakdown, analyzed files, and the primary responding document for each query across your connected Google Drive files.
-            </span>
-          </div>
-          <div className="relative flex-shrink-0">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search queries or files..."
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              className="w-56 bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        {/* Audits Table: Query Asked, Files Referenced, Files Analyzed, Responding File Name */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading text-sm font-bold text-slate-900">
-              Document Query Audit Records ({filteredAudits.length})
-            </h3>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-400 font-semibold text-[11px]">
-                  <th className="py-3 px-3">Timestamp</th>
-                  <th className="py-3 px-3 w-[28%]">Query Asked</th>
-                  <th className="py-3 px-3">Tokens Consumed</th>
-                  <th className="py-3 px-3">Responding File Name</th>
-                  <th className="py-3 px-3">Files Analyzed</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredAudits.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400 text-xs">
-                      {auditSearch
-                        ? `No audit records match "${auditSearch}".`
-                        : "No query activity recorded for your account yet. Submit questions in the User Portal to populate this audit log."}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] table-fixed border-collapse text-left text-[10px] md:min-w-0">
+                <thead>
+                  <tr className="border-b border-slate-200 text-[9px] font-semibold text-slate-500">
+                    <th className="w-[17%] px-2 py-2">Timestamp</th>
+                    <th className="w-[23%] px-2 py-2">Query Asked</th>
+                    <th className="w-[13%] px-2 py-2">Tokens</th>
+                    <th className="w-[23%] px-2 py-2">Responding File</th>
+                    <th className="w-[24%] px-2 py-2">Files Analyzed</th>
                   </tr>
-                ) : (
-                  filteredAudits.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50/70 align-top">
-                      <td className="py-3 px-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
-                        {a.timestamp}
-                      </td>
-
-                      {/* Query Asked */}
-                      <td className="py-3 px-3">
-                        <p className="font-semibold text-slate-900">{a.query_asked}</p>
-                        {a.answer_snippet && (
-                          <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                            {a.answer_snippet}
-                          </p>
-                        )}
-                      </td>
-
-                      {/* Tokens Consumed */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-slate-900 font-mono text-xs">
-                            {(a.total_tokens || 0).toLocaleString()}
-                          </span>
-                          <span
-                            className="text-[10px] text-slate-400 font-mono cursor-help"
-                            title={`P = Prompt Tokens: ${(a.prompt_tokens || 0).toLocaleString()} | C = Completion Tokens: ${(a.completion_tokens || 0).toLocaleString()}`}
-                          >
-                            P: {(a.prompt_tokens || 0).toLocaleString()} | C: {(a.completion_tokens || 0).toLocaleString()}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Responding File Name */}
-                      <td className="py-3 px-3">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          <FileText size={12} className="text-emerald-600" />
-                          {a.responding_file_name}
-                        </span>
-                      </td>
-
-                      {/* Files Analyzed */}
-                      <td className="py-3 px-3">
-                        <div className="flex flex-wrap gap-1">
-                          {a.files_analyzed && a.files_analyzed.length > 0 ? (
-                            a.files_analyzed.map((f, i) => (
-                              <span
-                                key={i}
-                                className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200/70"
-                              >
-                                {f}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-slate-400 text-[11px]">Auto-discovered</span>
-                          )}
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {filteredAudits.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-10 text-center text-[10px] text-slate-400">
+                        {auditSearch
+                          ? `No audit records match "${auditSearch}".`
+                          : "No query activity recorded for your account yet. Submit questions in the User Portal to populate this audit log."}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  ) : (
+                    filteredAudits.map((a) => (
+                      <tr key={a.id} className="align-top transition-colors hover:bg-slate-50/70">
+                        <td className="break-words px-2 py-2.5 font-mono text-[9px] text-slate-500">
+                          {a.timestamp}
+                        </td>
+                        <td className="break-words px-2 py-2.5">
+                          <p className="font-semibold text-slate-900">{a.query_asked}</p>
+                          {a.answer_snippet && (
+                            <p className="mt-1 line-clamp-2 text-[9px] text-slate-500">{a.answer_snippet}</p>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-2.5">
+                          <div className="flex flex-col">
+                            <span className="font-mono text-[10px] font-semibold text-slate-900">
+                              {(a.total_tokens || 0).toLocaleString()}
+                            </span>
+                            <span
+                              className="font-mono text-[9px] text-slate-400"
+                              title={`P = Prompt Tokens: ${(a.prompt_tokens || 0).toLocaleString()} | C = Completion Tokens: ${(a.completion_tokens || 0).toLocaleString()}`}
+                            >
+                              P: {(a.prompt_tokens || 0).toLocaleString()} | C: {(a.completion_tokens || 0).toLocaleString()}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="break-words px-2 py-2.5">
+                          <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[9px] font-semibold text-emerald-800">
+                            <FileText size={10} className="flex-shrink-0 text-emerald-600" />
+                            <span className="truncate">{a.responding_file_name}</span>
+                          </span>
+                        </td>
+                        <td className="px-2 py-2.5">
+                          <div className="flex flex-wrap gap-1">
+                            {a.files_analyzed && a.files_analyzed.length > 0 ? (
+                              a.files_analyzed.map((f, i) => (
+                                <span
+                                  key={i}
+                                  className="max-w-full truncate rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[9px] font-medium text-slate-600"
+                                  title={f}
+                                >
+                                  {f}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[9px] text-slate-500">Auto-discovered</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
       </div>
     </div>
   );
