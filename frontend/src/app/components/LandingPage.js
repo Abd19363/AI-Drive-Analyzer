@@ -411,15 +411,15 @@ export default function LandingPage({ onContinue }) {
       </header>
 
       {/* ──────────────── 3. HERO CONTENT SECTION ──────────────── */}
-      <main className="relative z-10 mx-auto flex max-w-5xl flex-col items-center px-6 pb-16 pt-16 text-center my-auto sm:pt-12">
+      <main className="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-6 pb-16 pt-16 text-center my-auto sm:pt-12">
         {/* Sub-pill badge */}
-        <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-[9px] font-semibold text-slate-700 shadow-2xs backdrop-blur-sm">
-          <Sparkles size={11} className="text-[#bd1e1e]" />
+        <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3.5 py-1.5 text-[10px] font-semibold text-slate-700 shadow-2xs backdrop-blur-sm">
+          <Sparkles size={12} className="text-[#bd1e1e]" />
           <span>Continuous Document Intelligence & Semantic Synthesis</span>
         </div>
 
         {/* Hero Title */}
-        <h1 className="mb-3 text-[26px] font-extrabold leading-tight tracking-tight font-heading text-slate-900 drop-shadow-2xs sm:text-[26px]">
+        <h1 className="mb-3 text-[32px] font-extrabold leading-tight tracking-tight font-heading text-slate-900 drop-shadow-2xs sm:text-[34px]">
           Meet Your{" "}
           <span className="text-[#bd1e1e]">
             AI Drive Assistant
@@ -427,7 +427,7 @@ export default function LandingPage({ onContinue }) {
         </h1>
 
         {/* Hero Subtitle */}
-        <p className="mb-5 max-w-[410px] text-[10px] font-normal leading-relaxed text-slate-600 drop-shadow-2xs sm:text-[11px]">
+        <p className="mb-5 max-w-[480px] text-[13px] font-normal leading-relaxed text-slate-600 drop-shadow-2xs sm:text-[14px]">
           Struggling to find answers in scattered Google Drive files? Ask questions directly, analyze spreadsheets, extract verified citations, and chat with zero-knowledge privacy.
         </p>
 
@@ -436,41 +436,41 @@ export default function LandingPage({ onContinue }) {
           <button
             type="button"
             onClick={onContinue}
-            className="group relative inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#a71919] bg-[#bd1e1e] px-6 py-2.5 text-[9px] font-bold text-white shadow-md shadow-rose-900/15 transition-all hover:bg-[#a71919] active:scale-[0.98] sm:w-auto"
+            className="group relative inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#a71919] bg-[#bd1e1e] px-7 py-3 text-[11px] font-bold text-white shadow-md shadow-rose-900/15 transition-all hover:bg-[#a71919] active:scale-[0.98] sm:w-auto"
           >
             <span>Continue to Assistant</span>
-            <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" />
+            <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
           </button>
         </div>
 
         {/* ──────────────── 4. 3 FEATURE PILLARS CARDS ──────────────── */}
-        <div className="grid w-full max-w-[750px] grid-cols-1 gap-4 text-left md:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-rose-300 hover:shadow-md sm:p-[18px]">
-            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-rose-100 bg-rose-100/80 text-[#bd1e1e]">
-              <Database size={19} />
+        <div className="grid w-full max-w-[850px] grid-cols-1 gap-4 text-left md:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm backdrop-blur-md transition-all hover:border-rose-300 hover:shadow-md">
+            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-rose-100 bg-rose-100/80 text-[#bd1e1e]">
+              <Database size={22} />
             </div>
-            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Google Drive Catalog</h4>
-            <p className="text-[10px] leading-relaxed text-slate-600">
+            <h4 className="mb-1.5 text-sm font-bold text-slate-900">Google Drive Catalog</h4>
+            <p className="text-xs leading-relaxed text-slate-600">
               Instantly index PDFs, Sheets, and Docs with automatic folder navigation and selective query targeting.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-slate-300 hover:shadow-md sm:p-[18px]">
-            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700">
-              <Zap size={19} />
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm backdrop-blur-md transition-all hover:border-slate-300 hover:shadow-md">
+            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700">
+              <Zap size={22} />
             </div>
-            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Dual-Mode Intelligence</h4>
-            <p className="text-[10px] leading-relaxed text-slate-600">
+            <h4 className="mb-1.5 text-sm font-bold text-slate-900">Dual-Mode Intelligence</h4>
+            <p className="text-xs leading-relaxed text-slate-600">
               Get direct answers from Drive documents, or general knowledge guidance even before connecting Drive.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-md transition-all hover:border-emerald-300 hover:shadow-md sm:p-[18px]">
-            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-100/80 text-emerald-700">
-              <Lock size={19} />
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm backdrop-blur-md transition-all hover:border-emerald-300 hover:shadow-md">
+            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-100/80 text-emerald-700">
+              <Lock size={22} />
             </div>
-            <h4 className="mb-1.5 text-xs font-bold text-slate-900">Zero-Knowledge Guardrails</h4>
-            <p className="text-[10px] leading-relaxed text-slate-600">
+            <h4 className="mb-1.5 text-sm font-bold text-slate-900">Zero-Knowledge Guardrails</h4>
+            <p className="text-xs leading-relaxed text-slate-600">
               Confidential numbers, financial IDs, and phone numbers are safeguarded with strict redaction layers.
             </p>
           </div>
