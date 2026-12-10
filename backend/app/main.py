@@ -63,6 +63,17 @@ async def lifespan(app: FastAPI):
             await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS prompt_tokens INTEGER NOT NULL DEFAULT 0;"))
             await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS completion_tokens INTEGER NOT NULL DEFAULT 0;"))
             await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS total_tokens INTEGER NOT NULL DEFAULT 0;"))
+            await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS billing_source VARCHAR(20) NOT NULL DEFAULT 'platform';"))
+            await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS provider VARCHAR(50);"))
+            await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS model VARCHAR(200);"))
+            await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS estimated_cost_usd FLOAT;"))
+            await conn.execute(text("ALTER TABLE chat_queries ADD COLUMN IF NOT EXISTS cost_basis VARCHAR(20);"))
+            await conn.execute(text("ALTER TABLE query_telemetry ADD COLUMN IF NOT EXISTS billing_source VARCHAR(20) NOT NULL DEFAULT 'platform';"))
+            await conn.execute(text("ALTER TABLE query_telemetry ADD COLUMN IF NOT EXISTS provider VARCHAR(50);"))
+            await conn.execute(text("ALTER TABLE query_telemetry ADD COLUMN IF NOT EXISTS model VARCHAR(200);"))
+            await conn.execute(text("ALTER TABLE query_telemetry ADD COLUMN IF NOT EXISTS estimated_cost_usd FLOAT;"))
+            await conn.execute(text("ALTER TABLE query_telemetry ADD COLUMN IF NOT EXISTS cost_basis VARCHAR(20);"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_query_telemetry_billing_source ON query_telemetry(billing_source);"))
             # Ensure PostgreSQL Trigger permanently protects Lead Admin from DELETE:
             await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION protect_lead_admin_from_delete()

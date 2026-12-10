@@ -1,4 +1,4 @@
-import { RefreshCw, Shield, ShieldCheck, User, LogOut, ArrowLeft } from "lucide-react";
+import { RefreshCw, Shield, ShieldCheck, User, LogOut, ArrowLeft, KeyRound } from "lucide-react";
 
 export default function Navbar({
   isConnected,
@@ -8,6 +8,7 @@ export default function Navbar({
   onRefresh,
   isRefreshing,
   onOpenAudit,
+  onOpenAiSettings,
   currentPortal = "user",
   onSelectPortal,
   isUserAuthenticated = false,
@@ -125,6 +126,15 @@ export default function Navbar({
                 Drive Disconnected
               </span>
             )}
+
+            <span className="text-slate-300">|</span>
+            <button
+              onClick={onOpenAiSettings}
+              className="text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-1"
+            >
+              <KeyRound size={13} className="text-rose-500" />
+              AI Provider
+            </button>
 
             <span className="text-slate-300">|</span>
             <button

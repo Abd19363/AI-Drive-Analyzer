@@ -1376,7 +1376,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                 {/* Metric 3: Estimated Gemini API Cost */}
                 <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-slate-500">Total API Cost</span>
+                    <span className="text-[10px] font-semibold text-slate-500">Application API Cost</span>
                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
                       <DollarSign size={14} />
                     </div>
@@ -1505,9 +1505,9 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                         <th className="py-2.5 px-3">User Email</th>
                         <th className="py-2.5 px-3">Latency</th>
                         <th className="py-2.5 px-3">Tokens (P / C / Tot)</th>
-                        <th className="py-2.5 px-3">Est. Cost</th>
+                        <th className="py-2.5 px-3">Cost</th>
                         <th className="py-2.5 px-3">Cache Status</th>
-                        <th className="py-2.5 px-3">Gemini API</th>
+                        <th className="py-2.5 px-3">AI Provider</th>
                         <th className="py-2.5 px-3">Intent</th>
                         <th className="py-2.5 px-3 text-right">Action</th>
                       </tr>
@@ -1563,8 +1563,14 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                             </td>
                             <td className="py-2.5 px-3">
                               {log.api_called ? (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                  CALLED
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  log.billing_source === "user"
+                                    ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                    : "bg-amber-50 text-amber-800 border-amber-200"
+                                }`}>
+                                  {log.billing_source === "user"
+                                    ? `${log.provider || "BYOK"} · ${log.model || ""}`
+                                    : log.provider || "Platform"}
                                 </span>
                               ) : (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-500 border border-slate-200">
@@ -1635,10 +1641,10 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
               </div>
 
               {/* System Cost & Consumption Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500">Total System API Cost</span>
+                    <span className="text-xs font-semibold text-slate-500">Application API Cost</span>
                     <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
                       <DollarSign size={14} />
                     </div>
@@ -1649,7 +1655,28 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                     </span>
                     <span className="text-[11px] text-slate-400">USD</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Cumulative cost across all users</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Platform-billed usage only</p>
+                </div>
+
+                <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-indigo-800">User-key usage</span>
+                    <div className="w-7 h-7 rounded-lg bg-white text-indigo-700 flex items-center justify-center">
+                      <KeyRound size={14} />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-1.5">
+                    <span className="text-xl font-bold font-mono text-indigo-900">
+                      {(systemSummary?.byok_tokens || 0).toLocaleString()}
+                    </span>
+                    <span className="text-[11px] text-indigo-500">tokens</span>
+                  </div>
+                  <p className="text-[11px] text-indigo-600 mt-0.5">
+                    Known provider-reported/estimated cost: {systemSummary?.byok_cost_formatted || "$0.0000"}
+                    {systemSummary?.byok_cost_unavailable_queries > 0
+                      ? ` · ${systemSummary.byok_cost_unavailable_queries} unavailable`
+                      : ""}
+                  </p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -1665,7 +1692,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                     </span>
                     <span className="text-[11px] text-slate-400">tokens</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Sum of all prompt & response tokens</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">Application-billed tokens only</p>
                 </div>
 
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -1705,7 +1732,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                       <th className="py-3 px-3">User</th>
                       <th className="py-3 px-3">Queries</th>
                       <th className="py-3 px-3">Tokens Consumed</th>
-                      <th className="py-3 px-3">Est. Cost (USD)</th>
+                      <th className="py-3 px-3">Platform Cost (USD)</th>
                       <th className="py-3 px-3">Tokens Remaining</th>
                       <th className="py-3 px-3">Duration & Expiry</th>
                       <th className="py-3 px-3">Current Allowance</th>
@@ -1789,6 +1816,12 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                                 <span className="font-mono font-bold text-emerald-700">
                                   {u.cost_formatted || `$${Number(u.estimated_cost_usd || 0).toFixed(4)}`}
                                 </span>
+                                <p className="mt-1 whitespace-nowrap text-[9px] text-indigo-600">
+                                  BYOK: {(u.byok_tokens || 0).toLocaleString()} tokens ·{" "}
+                                  {u.byok_cost_unavailable_queries > 0
+                                    ? "some costs unavailable"
+                                    : `$${Number(u.byok_estimated_cost_usd || 0).toFixed(4)}`}
+                                </p>
                               </td>
                               <td className="py-3 px-3">
                                 <span
@@ -1986,6 +2019,20 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                   {tokenStats?.completion_tokens?.toLocaleString() ?? "..."}
                 </p>
               </div>
+            </div>
+            <div className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50/70 px-2 py-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-semibold text-indigo-800">Your AI provider usage</span>
+                <span className="font-mono text-[9px] font-semibold text-indigo-900">
+                  {(tokenStats?.byok_tokens || 0).toLocaleString()} tokens
+                </span>
+              </div>
+              <p className="mt-0.5 text-[9px] text-indigo-700">
+                Known provider-reported/estimated cost: ${Number(tokenStats?.byok_estimated_cost_usd || 0).toFixed(4)}
+                {tokenStats?.byok_cost_unavailable_queries > 0
+                  ? ` · Cost unavailable for ${tokenStats.byok_cost_unavailable_queries} request(s)`
+                  : ""}
+              </p>
             </div>
             <div className="mt-auto">
               <button
@@ -2206,6 +2253,15 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                           {a.answer_snippet && (
                             <p className="mt-1 line-clamp-2 text-[9px] text-slate-500">{a.answer_snippet}</p>
                           )}
+                          <span className="mt-1 block text-[9px] text-slate-400">
+                            {a.billing_source === "user"
+                              ? `BYOK · ${a.provider || "provider"} · ${
+                                  a.estimated_cost_usd === null || a.estimated_cost_usd === undefined
+                                    ? "cost unavailable"
+                                    : `${a.cost_basis === "provider" ? "reported" : "estimated"} $${Number(a.estimated_cost_usd).toFixed(6)}`
+                                }`
+                              : "Application provider · platform quota"}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-2 py-2.5">
                           <div className="flex flex-col">

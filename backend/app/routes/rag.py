@@ -3,7 +3,7 @@ import logging
 import time
 import uuid
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from typing import Any, Dict, Optional, List, Literal
 from sqlalchemy import func
@@ -42,6 +42,13 @@ from app.services.query_intent_service import (
     _PERSONAL_CONTEXT_PATTERN,
     _BUSINESS_DATA_PATTERN,
     _EXPLICIT_GENERAL_PATTERN,
+)
+from app.services.ai_provider_service import (
+    AIProviderRequestError,
+    create_ai_request,
+    current_ai_request,
+    reset_ai_request,
+    set_ai_request,
 )
 from app.services.guardrail_service import (
     is_query_about_media,
@@ -95,6 +102,8 @@ class ImportExternalSessionRequest(BaseModel):
 
 class GenerateTitleRequest(BaseModel):
     query: str
+    user_id: Optional[str] = None
+    query_id: Optional[str] = None
 
 
 class UpdateSessionRequest(BaseModel):
@@ -495,20 +504,45 @@ async def _record_telemetry(
     try:
         user_res = await db.execute(select(User.email).where(User.id == user_id))
         user_email = user_res.scalar() or "User"
-        total_tokens = prompt_tokens + completion_tokens
-        telemetry = QueryTelemetry(
-            query_id=query_id,
-            user_id=user_id,
-            user_email=user_email,
-            latency_ms=max(latency_ms, 1.0),
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            total_tokens=total_tokens,
-            cache_hit=cache_hit,
-            api_called=api_called,
-            intent=intent,
-        )
-        db.add(telemetry)
+        provider_request = current_ai_request()
+        usage = provider_request.usage() if provider_request else None
+        is_user_billed = provider_request is not None
+        prompt_tokens = usage["prompt_tokens"] if usage else prompt_tokens
+        completion_tokens = usage["completion_tokens"] if usage else completion_tokens
+        telemetry_values = {
+            "user_email": user_email,
+            "latency_ms": max(latency_ms, 1.0),
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "cache_hit": cache_hit,
+            "api_called": api_called,
+            "intent": intent,
+            "billing_source": "user" if is_user_billed else "platform",
+            "provider": usage["provider"] if usage else None,
+            "model": usage["model"] if usage else None,
+            "estimated_cost_usd": usage["cost_usd"] if usage else None,
+            "cost_basis": usage["cost_basis"] if usage else None,
+        }
+        existing = None
+        if is_user_billed and query_id:
+            result = await db.execute(
+                select(QueryTelemetry).where(
+                    QueryTelemetry.query_id == query_id,
+                    QueryTelemetry.user_id == user_id,
+                    QueryTelemetry.billing_source == "user",
+                )
+            )
+            existing = result.scalars().first()
+        if existing:
+            for name, value in telemetry_values.items():
+                setattr(existing, name, value)
+        else:
+            db.add(QueryTelemetry(
+                query_id=query_id,
+                user_id=user_id,
+                **telemetry_values,
+            ))
         await db.commit()
     except Exception as e:
         logger.warning("[TELEMETRY] Failed to record query telemetry: %s", e)
@@ -531,6 +565,8 @@ async def _save_answer(
     completion_tokens: int = 0,
     total_tokens: int = 0,
 ) -> None:
+    provider_request = current_ai_request()
+    usage = provider_request.usage() if provider_request else None
     primary_responding_file = (
         (source_file_names[0] if source_file_names else None)
         or (identified_files[0] if identified_files else None)
@@ -543,24 +579,30 @@ async def _save_answer(
         source_file_names=source_file_names or [],
         responding_file_name=primary_responding_file,
         answer_text=answer,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        total_tokens=total_tokens or (prompt_tokens + completion_tokens),
+        prompt_tokens=usage["prompt_tokens"] if usage else prompt_tokens,
+        completion_tokens=usage["completion_tokens"] if usage else completion_tokens,
+        total_tokens=usage["total_tokens"] if usage else (total_tokens or (prompt_tokens + completion_tokens)),
+        billing_source="user" if usage else "platform",
+        provider=usage["provider"] if usage else None,
+        model=usage["model"] if usage else None,
+        estimated_cost_usd=usage["cost_usd"] if usage else None,
+        cost_basis=usage["cost_basis"] if usage else None,
     ))
     await db.commit()
-    await store_cached_answer(
-        db,
-        user_id,
-        query,
-        intent,
-        answer,
-        answer_kind,
-        selected_file_ids=selected_file_ids,
-        source_file_ids=source_file_ids,
-        source_file_names=source_file_names,
-        document_versions=document_versions,
-        sources=sources,
-    )
+    if not provider_request:
+        await store_cached_answer(
+            db,
+            user_id,
+            query,
+            intent,
+            answer,
+            answer_kind,
+            selected_file_ids=selected_file_ids,
+            source_file_ids=source_file_ids,
+            source_file_names=source_file_names,
+            document_versions=document_versions,
+            sources=sources,
+        )
 
 
 async def _lookup_answer_cache(
@@ -573,6 +615,8 @@ async def _lookup_answer_cache(
     allow_general_answer: bool = False,
     mode: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
+    if current_ai_request():
+        return None
     try:
         entry = await lookup_cached_answer(
             db,
@@ -782,11 +826,39 @@ async def classify_question(
 
 
 @router.post("/ask")
-async def ask_question(payload: QuestionRequest, db: AsyncSession = Depends(get_db)):
-    started_at = time.perf_counter()
+def _ai_request_from_headers(request: Request):
+    provider = request.headers.get("x-ai-provider")
+    if not provider:
+        return None
     try:
-        return await _ask_question_impl(payload, db)
+        return create_ai_request(
+            provider=provider,
+            model=request.headers.get("x-ai-model", ""),
+            api_key=request.headers.get("x-ai-key", ""),
+            base_url=request.headers.get("x-ai-base-url"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def ask_question(
+    payload: QuestionRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    started_at = time.perf_counter()
+    provider_request = _ai_request_from_headers(request)
+    context_token = set_ai_request(provider_request) if provider_request else None
+    try:
+        response = await _ask_question_impl(payload, db)
+        if provider_request:
+            response["ai_usage"] = provider_request.usage()
+        return response
+    except AIProviderRequestError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     finally:
+        if context_token is not None:
+            reset_ai_request(context_token)
         logger.info(
             "[RAG] Query response completed in %.3fs (query_id=%s)",
             time.perf_counter() - started_at,
@@ -815,7 +887,7 @@ async def _ask_question_impl(
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
     # Check token expiration & quota balance for user
-    if payload.user_id:
+    if payload.user_id and not current_ai_request():
         try:
             user_uid = uuid.UUID(payload.user_id)
             user_record = await db.get(User, user_uid)
@@ -831,6 +903,7 @@ async def _ask_question_impl(
                     func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)
                 ).where(
                     QueryTelemetry.user_id == user_record.id,
+                    QueryTelemetry.billing_source == "platform",
                 )
                 t_res = await db.execute(tokens_stmt)
                 tokens_used_total = int(t_res.scalar() or 0)
@@ -1445,6 +1518,8 @@ async def _ask_question_uncached(
                 answer_source="general_knowledge",
                 matched_file_ids=matched_file_ids,
             )
+        except AIProviderRequestError:
+            raise
         except Exception as exc:
             logger.warning(f"[RAG] Error answering general query when drive disconnected: {exc}")
             answer = f"I'm here to help! Regarding your question '{query}', I can provide general guidance and answers. (Connect your Google Drive anytime to search your personal documents.)"
@@ -1635,19 +1710,20 @@ async def _ask_question_uncached(
         is_auto = not retrieval_file_ids
         display_candidates = [] if is_auto else source_names
         display_sources = [] if is_auto else sources
-        await store_cached_answer(
-            db,
-            user_id,
-            query,
-            intent,
-            final_state.get("answer", ""),
-            "insufficient",
-            selected_file_ids=selected_file_ids,
-            source_file_ids=source_file_ids,
-            source_file_names=display_candidates,
-            document_versions=versions,
-            sources=display_sources,
-        )
+        if not current_ai_request():
+            await store_cached_answer(
+                db,
+                user_id,
+                query,
+                intent,
+                final_state.get("answer", ""),
+                "insufficient",
+                selected_file_ids=selected_file_ids,
+                source_file_ids=source_file_ids,
+                source_file_names=display_candidates,
+                document_versions=versions,
+                sources=display_sources,
+            )
         return _answer_response(
             query,
             intent,
@@ -2069,7 +2145,11 @@ async def clear_chat_session(
 
 
 @router.post("/generate-title")
-async def generate_chat_title(payload: GenerateTitleRequest):
+async def generate_chat_title(
+    payload: GenerateTitleRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
     """
     Summarize the user's first query into a concise 3 to 4 word chat session title.
     """
@@ -2077,8 +2157,9 @@ async def generate_chat_title(payload: GenerateTitleRequest):
     query = (payload.query or "").strip()
     if not query:
         return {"title": "New Chat"}
+    provider_request = _ai_request_from_headers(request)
+    context_token = set_ai_request(provider_request) if provider_request else None
 
-    # 1. Try Gemini summarization
     try:
         from app.services.gemini_service import get_gemini_client, generate_content_with_fallback
         from google.genai import types
@@ -2095,14 +2176,34 @@ async def generate_chat_title(payload: GenerateTitleRequest):
             asyncio.to_thread(generate_content_with_fallback, client, prompt, config),
             timeout=5.0,
         )
+        if provider_request and payload.user_id:
+            await _record_telemetry(
+                db,
+                payload.user_id,
+                1.0,
+                cache_hit=False,
+                api_called=True,
+                intent="chat_title",
+                query_id=f"title-{payload.query_id or uuid.uuid4()}",
+            )
         raw_title = (resp.text or "").strip().strip('"\'`*#.:;')
         raw_title = re.sub(r"^(?:Title|Subject|Topic)\s*:\s*", "", raw_title, flags=re.I).strip()
         words = raw_title.split()
         if 2 <= len(words) <= 5:
             clean_summary = " ".join(words[:4])
             return {"title": clean_summary}
+    except AIProviderRequestError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
+        if provider_request:
+            raise HTTPException(
+                status_code=502,
+                detail="The selected AI provider could not generate a chat title.",
+            ) from exc
         logger.warning(f"[RAG] Gemini chat title generation error: {exc}")
+    finally:
+        if context_token is not None:
+            reset_ai_request(context_token)
 
     # 2. Fallback heuristic: clean stopwords and extract 3-4 significant words
     stopwords = {

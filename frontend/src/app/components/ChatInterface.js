@@ -76,6 +76,7 @@ function getWelcomeMessage(isGeneral = false) {
 export default function ChatInterface({
   userId,
   portalEmail,
+  aiProviderHeaders = {},
   onAskQuestion,
   onResponseDisplayed,
   onCancelQuery,
@@ -545,15 +546,23 @@ export default function ChatInterface({
   };
 
   // Auto-name session from first query with Gemini-generated 3 to 4 word summary
-  const checkAndUpdateSessionTitle = async (queryText, targetSessionId = activeSessionId) => {
+  const checkAndUpdateSessionTitle = async (
+    queryText,
+    targetSessionId = activeSessionId,
+    queryId = null
+  ) => {
     if (!targetSessionId || !userId) return;
     const currentSession = sessions.find((s) => s.id === targetSessionId);
     if (!currentSession || currentSession.title === "New Chat" || !currentSession.title || currentSession.title === "Untitled Chat") {
       try {
         const res = await fetch(`${BACKEND_URL}/api/rag/generate-title`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: queryText }),
+          headers: { "Content-Type": "application/json", ...aiProviderHeaders },
+          body: JSON.stringify({
+            query: queryText,
+            user_id: userId,
+            query_id: queryId,
+          }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -611,7 +620,7 @@ export default function ChatInterface({
       },
     ]);
 
-    checkAndUpdateSessionTitle(userText, targetSessionId);
+    checkAndUpdateSessionTitle(userText, targetSessionId, queryId);
     console.log("[Chat] Sending query:", userText);
 
     try {
@@ -637,6 +646,7 @@ export default function ChatInterface({
           autoDiscovered: isGeneralMode ? false : (response?.auto_discovered || false),
           candidateFiles: isGeneralMode ? [] : (Array.isArray(response?.candidate_files) ? response.candidate_files.filter(Boolean) : []),
           answerSource: isGeneralMode ? "general_knowledge" : response?.answer_source,
+          aiUsage: response?.ai_usage || null,
           needsGeneralConfirmation: isGeneralMode ? false : (response?.needs_general_confirmation || false),
           originalQuery: userText,
           originalFileIds: isGeneralMode ? [] : [...selectedFileIds],
@@ -1332,6 +1342,16 @@ export default function ChatInterface({
                       </button>
                     </div>
                   </div>
+                  {msg.aiUsage && (
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Your provider usage: {msg.aiUsage.prompt_tokens.toLocaleString()} input /{" "}
+                      {msg.aiUsage.completion_tokens.toLocaleString()} output tokens
+                      {" · "}
+                      {msg.aiUsage.cost_usd === null
+                        ? "Cost unavailable for this model"
+                        : `${msg.aiUsage.cost_basis === "provider" ? "Provider-reported" : "Estimated"} cost $${Number(msg.aiUsage.cost_usd).toFixed(6)}`}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

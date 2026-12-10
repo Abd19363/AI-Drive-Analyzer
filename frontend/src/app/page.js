@@ -9,6 +9,7 @@ import AdminPortal from "./components/AdminPortal";
 import UserPortalAuth from "./components/UserPortalAuth";
 import UserPortalDashboard from "./components/UserPortalDashboard";
 import LandingPage from "./components/LandingPage";
+import AiProviderSettingsModal from "./components/AiProviderSettingsModal";
 import { openGooglePicker } from "./utils/googlePicker";
 import {
   AlertCircle,
@@ -29,9 +30,17 @@ import {
   Plus,
   Download,
   Trash2,
+  KeyRound,
 } from "lucide-react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+const AI_PROVIDER_SETTINGS_KEY = "ai_drive_provider_settings";
+const DEFAULT_AI_PROVIDER_SETTINGS = {
+  provider: "platform",
+  apiKey: "",
+  model: "",
+  baseUrl: "",
+};
 
 async function fetchBackend(url, options) {
   try {
@@ -73,11 +82,27 @@ export default function Home() {
   const [isDisconnectRequiredModalOpen, setIsDisconnectRequiredModalOpen] = useState(false);
   const [isDisconnectingBeforeLogout, setIsDisconnectingBeforeLogout] = useState(false);
   const [assistantMode, setAssistantMode] = useState(null); // null (shows mode selection screen) | "drive" | "general"
+  const [aiProviderSettings, setAiProviderSettings] = useState(DEFAULT_AI_PROVIDER_SETTINGS);
+  const [isAiProviderSettingsOpen, setIsAiProviderSettingsOpen] = useState(false);
   const activeQueryRef = useRef(null);
   const shouldAutoOpenPickerRef = useRef(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      try {
+        const savedProviderSettings = sessionStorage.getItem(AI_PROVIDER_SETTINGS_KEY);
+        if (savedProviderSettings) {
+          const parsedSettings = JSON.parse(savedProviderSettings);
+          if (parsedSettings && typeof parsedSettings === "object") {
+            setAiProviderSettings({
+              ...DEFAULT_AI_PROVIDER_SETTINGS,
+              ...parsedSettings,
+            });
+          }
+        }
+      } catch {
+        sessionStorage.removeItem(AI_PROVIDER_SETTINGS_KEY);
+      }
       const params = new URLSearchParams(window.location.search);
       const portalParam = params.get("portal");
       if (portalParam === "admin") {
@@ -123,6 +148,26 @@ export default function Home() {
     }
   }, []);
 
+  const saveAiProviderSettings = (settings) => {
+    sessionStorage.setItem(AI_PROVIDER_SETTINGS_KEY, JSON.stringify(settings));
+    setAiProviderSettings(settings);
+    setIsAiProviderSettingsOpen(false);
+  };
+
+  const clearAiProviderSettings = () => {
+    sessionStorage.removeItem(AI_PROVIDER_SETTINGS_KEY);
+    setAiProviderSettings(DEFAULT_AI_PROVIDER_SETTINGS);
+  };
+
+  const aiProviderHeaders = aiProviderSettings.provider === "platform"
+    ? {}
+    : {
+        "X-AI-Provider": aiProviderSettings.provider,
+        "X-AI-Model": aiProviderSettings.model,
+        "X-AI-Key": aiProviderSettings.apiKey,
+        ...(aiProviderSettings.baseUrl ? { "X-AI-Base-URL": aiProviderSettings.baseUrl } : {}),
+      };
+
   const checkUserStatus = async (uid) => {
     try {
       const res = await fetch(`${BACKEND_URL}/api/auth/me?user_id=${uid}`);
@@ -148,6 +193,7 @@ export default function Home() {
         }
       } else {
         // User record was removed or invalid; reset to sign-in state
+        clearAiProviderSettings();
         sessionStorage.removeItem("ai_drive_user_id");
         sessionStorage.removeItem("ai_drive_user_email");
         sessionStorage.removeItem("ai_drive_user_token");
@@ -167,6 +213,7 @@ export default function Home() {
   };
 
   const handleUserAuthenticated = (data) => {
+    clearAiProviderSettings();
     setUserId(data.user_id);
     setPortalEmail(data.email || "");
     const fullName = data.full_name || data.email?.split("@")[0] || "";
@@ -203,6 +250,7 @@ export default function Home() {
     if (userId) {
       sessionStorage.removeItem(`ai_drive_user_admin_token_${userId}`);
     }
+    clearAiProviderSettings();
     sessionStorage.removeItem("ai_drive_user_id");
     sessionStorage.removeItem("ai_drive_user_email");
     sessionStorage.removeItem("ai_drive_user_token");
@@ -249,6 +297,7 @@ export default function Home() {
       if (userId) {
         sessionStorage.removeItem(`ai_drive_user_admin_token_${userId}`);
       }
+      clearAiProviderSettings();
       sessionStorage.removeItem("ai_drive_user_id");
       sessionStorage.removeItem("ai_drive_user_email");
       sessionStorage.removeItem("ai_drive_user_token");
@@ -607,7 +656,7 @@ export default function Home() {
     try {
       const res = await fetchBackend(`${BACKEND_URL}/api/rag/ask`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...aiProviderHeaders },
         body: JSON.stringify({
           user_id: userId,
           session_id: sessionId,
@@ -1070,6 +1119,15 @@ export default function Home() {
         </span>
       </div>
 
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setIsAiProviderSettingsOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 transition-colors hover:border-rose-200 hover:text-[#bd1e1e]"
+        >
+          <KeyRound size={12} />
+          AI Provider
+        </button>
       <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-[#f1f1ef] p-0.5">
         <button
           type="button"
@@ -1105,6 +1163,7 @@ export default function Home() {
           <span className="sm:hidden">General</span>
           <span className="hidden sm:inline">General Questions</span>
         </button>
+      </div>
       </div>
     </header>
   );
@@ -1171,6 +1230,7 @@ export default function Home() {
     <ChatInterface
       userId={userId}
       portalEmail={portalEmail}
+      aiProviderHeaders={aiProviderHeaders}
       onAskQuestion={handleAskQuestion}
       onResponseDisplayed={handleResponseDisplayed}
       onCancelQuery={handleCancelQuery}
@@ -1219,6 +1279,7 @@ export default function Home() {
               onRefresh={handleReloadFiles}
               isRefreshing={isReloadingFiles}
               onOpenAudit={handleOpenAuditModal}
+              onOpenAiSettings={() => setIsAiProviderSettingsOpen(true)}
               currentPortal={currentPortal}
               onSelectPortal={setCurrentPortal}
               isUserAuthenticated={Boolean(userId)}
@@ -1288,6 +1349,7 @@ export default function Home() {
                   }}
                   onOpenAdmin={() => setCurrentPortal("admin")}
                   onOpenAudit={handleOpenAuditModal}
+                  onOpenAiSettings={() => setIsAiProviderSettingsOpen(true)}
                   onBackToLanding={() => setShowLanding(true)}
                   onSignOut={handleUserLogout}
                 />
@@ -1374,6 +1436,15 @@ export default function Home() {
                               </span>
                             </div>
 
+                            <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setIsAiProviderSettingsOpen(true)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 transition-colors hover:border-rose-200 hover:text-[#bd1e1e]"
+                            >
+                              <KeyRound size={12} />
+                              AI Provider
+                            </button>
                             <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-[#f1f1ef] p-0.5">
                               <button
                                 type="button"
@@ -1410,11 +1481,13 @@ export default function Home() {
                                 <span className="hidden sm:inline">General Questions</span>
                               </button>
                             </div>
+                            </div>
                           </header>
 
                           <ChatInterface
                             userId={userId}
                             portalEmail={portalEmail}
+                            aiProviderHeaders={aiProviderHeaders}
                             onAskQuestion={handleAskQuestion}
                             onResponseDisplayed={handleResponseDisplayed}
                             onCancelQuery={handleCancelQuery}
@@ -1439,6 +1512,7 @@ export default function Home() {
                       <ChatInterface
                         userId={userId}
                         portalEmail={portalEmail}
+                        aiProviderHeaders={aiProviderHeaders}
                         onAskQuestion={handleAskQuestion}
                         onResponseDisplayed={handleResponseDisplayed}
                         onCancelQuery={handleCancelQuery}
@@ -1463,6 +1537,12 @@ export default function Home() {
             isOpen={isAuditModalOpen}
             onClose={() => setIsAuditModalOpen(false)}
             logs={auditLogs}
+          />
+          <AiProviderSettingsModal
+            isOpen={isAiProviderSettingsOpen}
+            onClose={() => setIsAiProviderSettingsOpen(false)}
+            settings={aiProviderSettings}
+            onSave={saveAiProviderSettings}
           />
         </>
       )}
