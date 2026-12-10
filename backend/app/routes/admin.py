@@ -756,12 +756,21 @@ async def get_technical_metrics(
             func.sum(QueryTelemetry.total_tokens),
             func.sum(QueryTelemetry.prompt_tokens),
             func.sum(QueryTelemetry.completion_tokens),
-        )
+        ).where(QueryTelemetry.billing_source == "platform")
     )
     tok_row = total_tokens_res.first()
     total_tokens = tok_row[0] or 0
     prompt_tokens = tok_row[1] or 0
     completion_tokens = tok_row[2] or 0
+    byok_res = await db.execute(
+        select(
+            func.count(QueryTelemetry.id),
+            func.coalesce(func.sum(QueryTelemetry.total_tokens), 0),
+            func.coalesce(func.sum(QueryTelemetry.estimated_cost_usd), 0.0),
+            func.count(QueryTelemetry.id).filter(QueryTelemetry.cost_basis == "unavailable"),
+        ).where(QueryTelemetry.billing_source == "user")
+    )
+    byok_row = byok_res.first()
 
     cache_hit_res = await db.execute(
         select(func.count(QueryTelemetry.id)).where(QueryTelemetry.cache_hit.is_(True))
@@ -813,6 +822,11 @@ async def get_technical_metrics(
             QueryTelemetry.api_called,
             QueryTelemetry.intent,
             QueryTelemetry.created_at,
+            QueryTelemetry.billing_source,
+            QueryTelemetry.provider,
+            QueryTelemetry.model,
+            QueryTelemetry.estimated_cost_usd,
+            QueryTelemetry.cost_basis,
         )
         .order_by(QueryTelemetry.created_at.desc())
         .limit(50)
@@ -826,7 +840,10 @@ async def get_technical_metrics(
         cache_hit_flag = bool(row[6])
         api_called_flag = bool(row[7])
 
-        if cache_hit_flag and not api_called_flag:
+        billing_source = row[10] or "platform"
+        if billing_source == "user":
+            query_cost = row[13]
+        elif cache_hit_flag and not api_called_flag:
             query_cost = 0.0
         else:
             query_cost = calculate_cost(p_tok, c_tok, tot_tok)
@@ -838,8 +855,16 @@ async def get_technical_metrics(
             "prompt_tokens": p_tok,
             "completion_tokens": c_tok,
             "total_tokens": tot_tok,
+            "billing_source": billing_source,
+            "provider": row[11],
+            "model": row[12],
             "cost_usd": query_cost,
-            "cost_formatted": f"${query_cost:.5f}" if query_cost > 0 else "$0.00000",
+            "cost_basis": row[14],
+            "cost_formatted": (
+                f"${query_cost:.5f}" if query_cost is not None and query_cost > 0
+                else "Unavailable" if query_cost is None
+                else "$0.00000"
+            ),
             "cache_hit": cache_hit_flag,
             "api_called": api_called_flag,
             "intent": row[8] or "general",
@@ -861,6 +886,10 @@ async def get_technical_metrics(
             "cache_hit_ratio": cache_hit_ratio,
             "api_calls": api_calls,
             "cache_served": cache_hits,
+            "byok_queries": byok_row[0] or 0,
+            "byok_tokens": byok_row[1] or 0,
+            "byok_cost_usd": round(float(byok_row[2] or 0.0), 4),
+            "byok_unavailable_cost_queries": byok_row[3] or 0,
         },
         "logged_in_users": logged_in_users,
         "telemetry_logs": telemetry_logs,
@@ -1017,7 +1046,9 @@ async def get_user_activity_audit(
             prompt_toks = max(1, len(q.query_text or "") // 4)
             comp_toks = max(1, len(q.answer_text or "") // 4)
             total_toks = prompt_toks + comp_toks
-        total_query_tokens_calc += total_toks
+        billing_source = getattr(q, "billing_source", "platform") or "platform"
+        if billing_source == "platform":
+            total_query_tokens_calc += total_toks
 
         audit_records.append({
             "id": str(q.id),
@@ -1029,6 +1060,11 @@ async def get_user_activity_audit(
             "prompt_tokens": prompt_toks,
             "completion_tokens": comp_toks,
             "total_tokens": total_toks,
+            "billing_source": billing_source,
+            "provider": getattr(q, "provider", None),
+            "model": getattr(q, "model", None),
+            "estimated_cost_usd": getattr(q, "estimated_cost_usd", None),
+            "cost_basis": getattr(q, "cost_basis", None),
             "timestamp": q.created_at.strftime("%Y-%m-%d %H:%M:%S") if q.created_at else "-",
         })
 
@@ -1055,7 +1091,10 @@ async def get_user_activity_audit(
                 func.coalesce(func.sum(QueryTelemetry.total_tokens), 0),
                 func.coalesce(func.sum(QueryTelemetry.prompt_tokens), 0),
                 func.coalesce(func.sum(QueryTelemetry.completion_tokens), 0),
-            ).where(QueryTelemetry.user_id == target_user_id)
+            ).where(
+                QueryTelemetry.user_id == target_user_id,
+                QueryTelemetry.billing_source == "platform",
+            )
         )
         consumed_row = consumed_res.first()
         if consumed_row:
@@ -1082,11 +1121,25 @@ async def get_user_activity_audit(
             select(func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)).where(
                 QueryTelemetry.user_id == target_user_id,
                 QueryTelemetry.created_at >= user_obj.tokens_assigned_at,
+                QueryTelemetry.billing_source == "platform",
             )
         )
         current_period_consumed = int(p_res.scalar() or 0)
     else:
         current_period_consumed = tokens_consumed
+
+    byok_res = await db.execute(
+        select(
+            func.coalesce(func.sum(QueryTelemetry.total_tokens), 0),
+            func.coalesce(func.sum(QueryTelemetry.estimated_cost_usd), 0.0),
+            func.count(QueryTelemetry.id),
+            func.count(QueryTelemetry.id).filter(QueryTelemetry.cost_basis == "unavailable"),
+        ).where(
+            QueryTelemetry.user_id == target_user_id,
+            QueryTelemetry.billing_source == "user",
+        )
+    )
+    byok_row = byok_res.first()
 
     if is_expired:
         tokens_left = 0
@@ -1105,6 +1158,10 @@ async def get_user_activity_audit(
             "subscription_duration": sub_duration,
             "token_expires_at": token_expires_at_iso,
             "is_expired": is_expired,
+            "byok_tokens": int(byok_row[0] or 0) if byok_row else 0,
+            "byok_estimated_cost_usd": float(byok_row[1] or 0.0) if byok_row else 0.0,
+            "byok_query_count": int(byok_row[2] or 0) if byok_row else 0,
+            "byok_cost_unavailable_queries": int(byok_row[3] or 0) if byok_row else 0,
         },
     }
 
@@ -1132,28 +1189,53 @@ async def get_users_token_usage(
     telemetry_res = await db.execute(
         select(
             QueryTelemetry.user_id,
+            QueryTelemetry.billing_source,
             func.coalesce(func.sum(QueryTelemetry.total_tokens), 0).label("consumed"),
             func.coalesce(func.sum(QueryTelemetry.prompt_tokens), 0).label("prompt_tokens"),
             func.coalesce(func.sum(QueryTelemetry.completion_tokens), 0).label("completion_tokens"),
             func.count(QueryTelemetry.id).label("queries_count"),
-        ).group_by(QueryTelemetry.user_id)
+            func.coalesce(func.sum(QueryTelemetry.estimated_cost_usd), 0.0).label("estimated_cost_usd"),
+            func.count(QueryTelemetry.id).filter(QueryTelemetry.cost_basis == "unavailable").label("cost_unavailable_queries"),
+        ).group_by(QueryTelemetry.user_id, QueryTelemetry.billing_source)
     )
-    usage_map = {
-        row.user_id: {
-            "consumed": int(row.consumed),
-            "prompt_tokens": int(row.prompt_tokens),
-            "completion_tokens": int(row.completion_tokens),
-            "queries_count": int(row.queries_count),
-        }
-        for row in telemetry_res
-    }
+    usage_map = {}
+    for row in telemetry_res:
+        stats = usage_map.setdefault(row.user_id, {
+            "consumed": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "queries_count": 0,
+            "byok_tokens": 0,
+            "byok_cost_usd": 0.0,
+            "byok_queries_count": 0,
+            "byok_cost_unavailable_queries": 0,
+        })
+        if row.billing_source == "user":
+            stats["byok_tokens"] = int(row.consumed)
+            stats["byok_cost_usd"] = float(row.estimated_cost_usd)
+            stats["byok_queries_count"] = int(row.queries_count)
+            stats["byok_cost_unavailable_queries"] = int(row.cost_unavailable_queries)
+        else:
+            stats["consumed"] = int(row.consumed)
+            stats["prompt_tokens"] = int(row.prompt_tokens)
+            stats["completion_tokens"] = int(row.completion_tokens)
+            stats["queries_count"] = int(row.queries_count)
 
     now_utc = datetime.now(timezone.utc)
     user_list = []
     for u in users:
         stats = usage_map.get(
             u.id,
-            {"consumed": 0, "prompt_tokens": 0, "completion_tokens": 0, "queries_count": 0},
+            {
+                "consumed": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "queries_count": 0,
+                "byok_tokens": 0,
+                "byok_cost_usd": 0.0,
+                "byok_queries_count": 0,
+                "byok_cost_unavailable_queries": 0,
+            },
         )
         assigned = getattr(u, "assigned_tokens", 50000) or 50000
         consumed = stats["consumed"]
@@ -1173,6 +1255,7 @@ async def get_users_token_usage(
                 select(func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)).where(
                     QueryTelemetry.user_id == u.id,
                     QueryTelemetry.created_at >= u.tokens_assigned_at,
+                    QueryTelemetry.billing_source == "platform",
                 )
             )
             period_consumed = int(period_res.scalar() or 0)
@@ -1201,11 +1284,19 @@ async def get_users_token_usage(
             "cost_formatted": f"${user_cost:.4f}",
             "tokens_left": tokens_left,
             "query_count": stats["queries_count"],
+            "byok_tokens": stats["byok_tokens"],
+            "byok_estimated_cost_usd": stats["byok_cost_usd"],
+            "byok_cost_unavailable_queries": stats["byok_cost_unavailable_queries"],
             "created_at": u.created_at.strftime("%Y-%m-%d %H:%M:%S") if u.created_at else "-",
         })
 
     total_system_tokens = sum(u["tokens_consumed"] for u in user_list)
     total_system_cost = sum(u["estimated_cost_usd"] for u in user_list)
+    total_byok_tokens = sum(u["byok_tokens"] for u in user_list)
+    total_byok_cost = sum(u["byok_estimated_cost_usd"] for u in user_list)
+    total_byok_unavailable_cost_queries = sum(
+        u["byok_cost_unavailable_queries"] for u in user_list
+    )
 
     return {
         "users": user_list,
@@ -1213,6 +1304,10 @@ async def get_users_token_usage(
             "total_tokens_consumed": total_system_tokens,
             "total_cost_usd": round(total_system_cost, 4),
             "cost_formatted": f"${total_system_cost:.4f}",
+            "byok_tokens": total_byok_tokens,
+            "byok_estimated_cost_usd": round(total_byok_cost, 4),
+            "byok_cost_formatted": f"${total_byok_cost:.4f}",
+            "byok_cost_unavailable_queries": total_byok_unavailable_cost_queries,
             "total_users": len(user_list),
         },
     }
@@ -1259,7 +1354,8 @@ async def assign_user_tokens(
             func.coalesce(func.sum(QueryTelemetry.prompt_tokens), 0).label("pt"),
             func.coalesce(func.sum(QueryTelemetry.completion_tokens), 0).label("ct"),
         ).where(
-            QueryTelemetry.user_id == user.id
+            QueryTelemetry.user_id == user.id,
+            QueryTelemetry.billing_source == "platform",
         )
     )
     c_row = consumed_res.first()

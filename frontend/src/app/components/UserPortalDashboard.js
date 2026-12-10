@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FolderOpen,
   HardDrive,
+  KeyRound,
   LogOut,
   Shield,
   ShieldCheck,
@@ -97,6 +98,7 @@ export default function UserPortalDashboard({
   onStartGeneralChat,
   onOpenAdmin,
   onOpenAudit,
+  onOpenAiSettings,
   onBackToLanding,
   onSignOut,
 }) {
@@ -130,6 +132,9 @@ export default function UserPortalDashboard({
           </NavigationButton>
           <NavigationButton icon={ShieldCheck} onClick={onOpenAudit}>
             Security Audit
+          </NavigationButton>
+          <NavigationButton icon={KeyRound} onClick={onOpenAiSettings}>
+            AI Provider Settings
           </NavigationButton>
         </nav>
 

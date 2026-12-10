@@ -150,6 +150,11 @@ class ChatQuery(Base):
     prompt_tokens = Column(Integer, default=0, nullable=False)
     completion_tokens = Column(Integer, default=0, nullable=False)
     total_tokens = Column(Integer, default=0, nullable=False)
+    billing_source = Column(String(20), default="platform", nullable=False)
+    provider = Column(String(50), nullable=True)
+    model = Column(String(200), nullable=True)
+    estimated_cost_usd = Column(Float, nullable=True)
+    cost_basis = Column(String(20), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), default=datetime.utcnow)
 
     user = relationship("User", back_populates="queries")
@@ -205,6 +210,11 @@ class QueryTelemetry(Base):
     cache_hit = Column(Boolean, default=False)
     api_called = Column(Boolean, default=False)
     intent = Column(String(50), nullable=True)
+    billing_source = Column(String(20), default="platform", nullable=False, index=True)
+    provider = Column(String(50), nullable=True)
+    model = Column(String(200), nullable=True)
+    estimated_cost_usd = Column(Float, nullable=True)
+    cost_basis = Column(String(20), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), default=datetime.utcnow, index=True)
 
 

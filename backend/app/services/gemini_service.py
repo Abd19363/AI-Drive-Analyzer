@@ -7,6 +7,12 @@ from typing import List, Dict, Any, Optional
 from google import genai
 from google.genai import types
 from app.config import settings
+from app.services.ai_provider_service import (
+    AIProviderRequestError,
+    OpenAICompatibleModels,
+    current_ai_request,
+    record_provider_response,
+)
 from app.services.guardrail_service import (
     is_query_about_media,
     MEDIA_QUERY_RESPONSE,
@@ -26,7 +32,14 @@ class GeminiServiceUnavailableError(RuntimeError):
     """Raised when all configured Gemini models are temporarily unavailable."""
 
 
-def get_gemini_client():
+def get_gemini_client(platform_only: bool = False):
+    request = None if platform_only else current_ai_request()
+    if request:
+        if request.provider == "gemini":
+            return genai.Client(api_key=request.api_key)
+        from types import SimpleNamespace
+
+        return SimpleNamespace(models=OpenAICompatibleModels(request))
     if not settings.GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY is not configured in settings or .env")
     return genai.Client(api_key=settings.GEMINI_API_KEY)
@@ -134,6 +147,29 @@ def generate_content_with_fallback(client, contents, config=None):
     The Google SDK handles bounded retries with exponential backoff for transient
     failures; this function only moves to another model after that call fails.
     """
+    if config is None:
+        config = types.GenerateContentConfig(
+            temperature=0.7,
+            max_output_tokens=4096,
+        )
+
+    request = current_ai_request()
+    if request:
+        try:
+            response = client.models.generate_content(
+                model=request.model,
+                contents=contents,
+                config=config,
+            )
+            record_provider_response(request, response)
+            return response
+        except AIProviderRequestError:
+            raise
+        except Exception as exc:
+            raise AIProviderRequestError(
+                f"The selected {request.provider} request failed. Check the API key, model ID, and provider access."
+            ) from exc
+
     models = [
         settings.GEMINI_MODEL,        # Primary configured model (e.g. gemini-flash-lite-latest)
         "gemini-flash-lite-latest",   # Active fast model
@@ -143,12 +179,6 @@ def generate_content_with_fallback(client, contents, config=None):
     ]
     seen = set()
     unique_models = [m for m in models if m and not (m in seen or seen.add(m))]
-
-    if config is None:
-        config = types.GenerateContentConfig(
-            temperature=0.7,
-            max_output_tokens=4096,
-        )
 
     last_err = None
     for model_name in unique_models:
@@ -342,6 +372,11 @@ Reply strictly with either GENERAL or DRIVE."""
         logger.info(f"[ROUTER] Fast LLM query classification for '{query}': {res_text}")
         return res_text.startswith("GENERAL")
     except Exception as e:
+        request = current_ai_request()
+        if request:
+            raise AIProviderRequestError(
+                f"The selected {request.provider} request failed during query classification."
+            ) from e
         logger.warning(f"[ROUTER] Fast LLM classification fallback or timeout: {e}")
         return False
 
@@ -441,6 +476,11 @@ Analyze the question and determine which specific file is relevant to answering 
             logger.info("[RAG] Gemini analyzed Drive catalog and found 0 relevant files for: '%s'", query)
             return []
     except Exception as e:
+        request = current_ai_request()
+        if request:
+            raise AIProviderRequestError(
+                f"The selected {request.provider} request failed during file selection."
+            ) from e
         logger.warning("Gemini file-selection JSON error or timeout: %s", e)
 
     return []

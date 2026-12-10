@@ -116,7 +116,7 @@ def ocr_image_with_gemini_vision(
     try:
         from app.services.gemini_service import get_gemini_client
         from google.genai import types
-        client = get_gemini_client()
+        client = get_gemini_client(platform_only=True)
         contents = [
             types.Part.from_bytes(data=img_bytes, mime_type=mime_type),
             (
