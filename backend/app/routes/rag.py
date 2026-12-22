@@ -825,7 +825,6 @@ async def classify_question(
     }
 
 
-@router.post("/ask")
 def _ai_request_from_headers(request: Request):
     provider = request.headers.get("x-ai-provider")
     if not provider:
@@ -841,6 +840,7 @@ def _ai_request_from_headers(request: Request):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/ask")
 async def ask_question(
     payload: QuestionRequest,
     request: Request,
