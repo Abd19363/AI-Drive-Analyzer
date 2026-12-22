@@ -41,6 +41,7 @@ if FAST_OCR:
 PDF_IMAGE_COVERAGE_THRESHOLD = 0.35
 PDF_OCR_DPI = int(os.getenv("PDF_OCR_DPI", "200"))               # default 200 DPI
 
+_tesseract_available = True
 if settings.TESSERACT_CMD:
     configured_tesseract = shutil.which(settings.TESSERACT_CMD)
     if not configured_tesseract and Path(settings.TESSERACT_CMD).is_file():
@@ -57,15 +58,28 @@ if settings.TESSERACT_CMD:
         )
         if default_tesseract.is_file():
             configured_tesseract = str(default_tesseract)
+    if not configured_tesseract:
+        _tesseract_available = False
+        logger.warning(
+            "Local Tesseract binary (%s) was not found on PATH; falling back to Gemini Vision OCR when enabled.",
+            settings.TESSERACT_CMD,
+        )
     pytesseract.pytesseract.tesseract_cmd = (
         configured_tesseract or settings.TESSERACT_CMD
     )
 
 
 def _ocr_image_with_tesseract(image_bytes: bytes) -> str:
+    global _tesseract_available
+    if not _tesseract_available:
+        return ""
     try:
         with Image.open(io.BytesIO(image_bytes)) as image:
             return pytesseract.image_to_string(image).strip()
+    except pytesseract.TesseractNotFoundError as exc:
+        _tesseract_available = False
+        logger.warning("Local Tesseract OCR unavailable (%s); using fallback OCR.", exc)
+        return ""
     except Exception as exc:
         logger.warning("Local Tesseract OCR failed: %s", exc)
         return ""
