@@ -142,13 +142,6 @@ async def node_analyze_query(state: RAGState) -> Dict[str, Any]:
             candidate_files = await analyze_query_for_drive_files(query, available_files)
             candidate_files = [f for f in candidate_files if not is_media_file(f)]
             logger.info(f"[RAG] Auto-discovery identified {len(candidate_files)} candidate file(s): {[f.get('name') for f in candidate_files]}")
-        if title_matches:
-            candidate_files = [f for f in title_matches if not is_media_file(f)]
-            logger.info(f"[RAG] Fast title match found {len(candidate_files)} candidate(s) without LLM: {[f.get('name') for f in candidate_files]}")
-        else:
-            candidate_files = await analyze_query_for_drive_files(query, available_files)
-            candidate_files = [f for f in candidate_files if not is_media_file(f)]
-            logger.info(f"[RAG] Auto-discovery identified {len(candidate_files)} candidate file(s): {[f.get('name') for f in candidate_files]}")
 
         candidate_files = filter_files_by_query_scope(query, candidate_files)
 
@@ -739,12 +732,22 @@ async def search_cached_user_documents(
             combined_raw_chunks.append(ch)
 
     retrieved = chunk_relevance_filter(combined_raw_chunks, retrieval_query)
-    meaningful = [
-        c for c in retrieved
-        if c.get("similarity", 0) >= 0.22
-        or (c.get("similarity", 0) >= 0.15 and c.get("keyword_score", 0) >= 2)
-        or c.get("keyword_score", 0) >= 1
-    ]
+    if selected_file_ids:
+        meaningful = [
+            c for c in retrieved
+            if c.get("similarity", 0) >= 0.22
+            or (c.get("similarity", 0) >= 0.15 and c.get("keyword_score", 0) >= 2)
+            or c.get("keyword_score", 0) >= 1
+        ]
+    else:
+        # In auto-discovery mode, require strong semantic/keyword evidence so one weakly
+        # matching indexed file does not short-circuit discovering unindexed Drive files.
+        meaningful = [
+            c for c in retrieved
+            if c.get("similarity", 0) >= 0.45
+            or (c.get("similarity", 0) >= 0.28 and c.get("keyword_score", 0) >= 3)
+            or c.get("keyword_score", 0) >= 4
+        ]
     if meaningful:
         return meaningful[:12]
     return []

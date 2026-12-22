@@ -286,10 +286,10 @@ _INTENT_PATTERNS: tuple[tuple[QueryIntent, re.Pattern[str]], ...] = (
 )
 
 _STRUCTURE_INVENTORY_PATTERN = re.compile(
-    r"\b(?:what|which|show|display|list|how many|number of|count|name|names of)\b.{0,60}\b"
-    r"(?:sections?|tabs?|worksheets?|sub-?sheets?|sub\s+sheets?|sheets?|chapters?|parts?|headings?)\b|"
-    r"\b(?:sections?|tabs?|worksheets?|sub-?sheets?|sub\s+sheets?|sheets?|chapters?|parts?|headings?)\b"
-    r".{0,50}\b(?:count|names?|titles?|list|available|contain|in\s+(?:the|this))\b",
+    r"\b(?:what|which|show|display|list|how many|number of|count|name|names of|from what)\b.{0,60}\b"
+    r"(?:sections?|tabs?|worksheets?|sub-?sheets?|sub\s+sheets?|sheets?|chapters?|parts?|headings?|topics?|modules?|units?|lessons?|subjects?)\b|"
+    r"\b(?:sections?|tabs?|worksheets?|sub-?sheets?|sub\s+sheets?|sheets?|chapters?|parts?|headings?|topics?|modules?|units?|lessons?|subjects?)\b"
+    r".{0,50}\b(?:count|names?|titles?|list|available|contain|in\s+(?:the|this)|covered|included)\b",
     re.I,
 )
 
@@ -386,8 +386,19 @@ def match_files_by_title(
         "what", "who", "when", "where", "how", "can", "you", "please",
         "would", "could", "should", "do", "does", "did", "as", "into",
         "having", "have", "had", "been", "was", "were", "it", "its",
+        "there", "document", "documents", "file", "files", "topics", "topic",
     }
-    q_tokens = [t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in ignored and len(t) >= 2]
+    raw_q_tokens = [t for t in re.findall(r"[a-z0-9]+", query.lower()) if t not in ignored and len(t) >= 2]
+    domain_aliases = {
+        "mathematics": ["math", "maths", "algebra", "calculus", "geometry", "trigonometry", "arithmetic"],
+        "math": ["mathematics", "algebra", "calculus", "geometry", "trigonometry", "arithmetic"],
+        "maths": ["mathematics", "algebra", "calculus", "geometry", "trigonometry", "arithmetic"],
+    }
+    q_tokens = list(raw_q_tokens)
+    for t in raw_q_tokens:
+        for alias in domain_aliases.get(t, ()):
+            if alias not in q_tokens:
+                q_tokens.append(alias)
     if not q_tokens:
         return []
 
@@ -403,8 +414,11 @@ def match_files_by_title(
             file_info.get("mimeType") == "application/vnd.google-apps.folder"
             or file_info.get("is_folder", False)
         )
-        base_name = os.path.splitext(name)[0].lower() if not is_folder else name.lower()
-        file_tokens = set(re.findall(r"[a-z0-9]+", base_name))
+        base_name = os.path.splitext(name)[0] if not is_folder else name
+        # Split camelCase/PascalCase boundaries (e.g. "QuestionsPart" -> "Questions Part")
+        spaced_base = re.sub(r"([a-z])([A-Z])", r"\1 \2", base_name).lower()
+        base_name = base_name.lower()
+        file_tokens = set(re.findall(r"[a-z0-9]+", spaced_base)) | set(re.findall(r"[a-z0-9]+", base_name))
 
         score = 0
         matched_tokens = []

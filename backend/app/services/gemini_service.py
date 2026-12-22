@@ -425,16 +425,20 @@ async def analyze_query_for_drive_files(query: str, available_files: List[Dict[s
         textual_files = available_files
 
     # Instant keyword fallback check over filenames
-    q_words = [w.lower() for w in query.replace("?", " ").replace(".", " ").replace(",", " ").split() if len(w) > 2]
+    q_words = [
+        w.lower()
+        for w in re.split(r"[^a-zA-Z0-9]+", query)
+        if len(w) > 3 and w.lower() not in {"from", "what", "which", "about", "there", "this", "that", "with", "document", "documents", "file", "files", "topics", "topic"}
+    ]
     if q_words:
         keyword_matched = []
         for f in textual_files:
-            fname = f.get("name", "").lower()
+            fname = re.sub(r"([a-z])([A-Z])", r"\1 \2", f.get("name", "")).lower()
             if any(w in fname for w in q_words):
                 keyword_matched.append(f)
-        if keyword_matched:
-            logger.info("[RAG] Instant filename keyword match selected %d candidate(s)", len(keyword_matched[:2]))
-            return keyword_matched[:2]
+        if len(keyword_matched) == 1:
+            logger.info("[RAG] Instant filename keyword match selected 1 candidate")
+            return keyword_matched
 
     client = get_gemini_client()
     
@@ -444,7 +448,7 @@ async def analyze_query_for_drive_files(query: str, available_files: List[Dict[s
             "name": f.get("name"),
             "mime_type": f.get("mimeType"),
         }
-        for f in textual_files[:15]
+        for f in textual_files[:100]
     ]
     
     prompt = f"""
@@ -467,7 +471,7 @@ Analyze the question and determine which specific file is relevant to answering 
                 prompt,
                 types.GenerateContentConfig(response_mime_type="application/json"),
             ),
-            timeout=3.0,
+            timeout=8.0,
         )
         selected_ids = json.loads(response.text)
         if isinstance(selected_ids, list):
