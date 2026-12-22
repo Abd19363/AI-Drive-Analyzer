@@ -10,7 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from app.db import get_db
-from app.models import GoogleAccount, ChatQuery, QueryTelemetry, User, ChatSession
+from app.models import DriveFile, GoogleAccount, ChatQuery, QueryTelemetry, User, ChatSession
 from app.services.drive_service import (
     get_cached_file_catalog,
     list_files_cached,
