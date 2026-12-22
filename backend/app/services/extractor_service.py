@@ -31,19 +31,22 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 DOCUMENT_EXTRACTION_VERSION = 7
+# Prevent Tesseract OpenMP from spawning excess threads inside small containers
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+
 # PDF OCR configuration – tuned for speed & low container memory.
 FAST_OCR = os.getenv("FAST_OCR", "false").lower() == "true"
 _env_page_limit = os.getenv("PDF_OCR_PAGE_LIMIT")
 PDF_OCR_PAGE_LIMIT = (
     int(_env_page_limit)
     if _env_page_limit
-    else (5 if FAST_OCR else 12)
+    else (4 if FAST_OCR else 6)
 )
 if FAST_OCR:
     logger.info("Fast OCR mode enabled: page_limit=%s", PDF_OCR_PAGE_LIMIT)
 PDF_IMAGE_COVERAGE_THRESHOLD = 0.35
 _env_dpi = os.getenv("PDF_OCR_DPI")
-PDF_OCR_DPI = int(_env_dpi) if _env_dpi else (110 if FAST_OCR else 140)
+PDF_OCR_DPI = int(_env_dpi) if _env_dpi else (90 if FAST_OCR else 105)
 
 _tesseract_available = True
 if settings.TESSERACT_CMD:
@@ -305,7 +308,16 @@ def extract_text_from_pdf(
                     )
             if pt:
                 extracted_pages.append(f"[Page {page_idx + 1}]\n{pt}")
+            if page_idx % 4 == 3:
+                try:
+                    fitz.TOOLS.store_shrink(100)
+                except Exception:
+                    pass
         doc.close()
+        try:
+            fitz.TOOLS.store_shrink(100)
+        except Exception:
+            pass
         if ocr_pages_done > 0:
             gc.collect()
         if extracted_pages:
