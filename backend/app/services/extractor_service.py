@@ -39,7 +39,8 @@ if FAST_OCR:
     PDF_OCR_PAGE_LIMIT = 5  # fewer pages OCRed
     logger.info("Fast OCR mode enabled: DPI=%s, page_limit=%s", PDF_OCR_DPI, PDF_OCR_PAGE_LIMIT)
 PDF_IMAGE_COVERAGE_THRESHOLD = 0.35
-PDF_OCR_DPI = int(os.getenv("PDF_OCR_DPI", "200"))               # default 200 DPI
+_env_dpi = os.getenv("PDF_OCR_DPI")
+PDF_OCR_DPI = int(_env_dpi) if _env_dpi else (110 if FAST_OCR else 150)
 
 _tesseract_available = True
 if settings.TESSERACT_CMD:
@@ -88,12 +89,13 @@ def _ocr_image_with_tesseract(image_bytes: bytes) -> str:
 def _ocr_pdf_page(page, allow_vision_fallback: bool = True) -> str:
     pixmap = page.get_pixmap(dpi=PDF_OCR_DPI, alpha=False)
     image_bytes = pixmap.tobytes("png")
+    del pixmap
     text = _ocr_image_with_tesseract(image_bytes)
     # Run OCR on the page image.
     # If the initial Tesseract extraction yields very little text (<= 8 words),
-    # attempt a higher‑quality Gemini Vision OCR fallback.
+    # attempt a higher-quality Gemini Vision OCR fallback.
     if len(text.split()) <= 8 and allow_vision_fallback:
-        return ocr_image_with_gemini_vision(image_bytes, mime_type="image/png")
+        return ocr_image_with_gemini_vision(image_bytes, mime_type="image/png", max_models=1)
     return text
 
 
