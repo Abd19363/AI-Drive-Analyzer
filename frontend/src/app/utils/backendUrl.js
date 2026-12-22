@@ -15,4 +15,3 @@ export function normalizeBackendUrl(rawUrl) {
 }
 
 export const BACKEND_URL = normalizeBackendUrl(process.env.NEXT_PUBLIC_BACKEND_URL);
-
