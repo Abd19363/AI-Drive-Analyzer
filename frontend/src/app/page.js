@@ -675,6 +675,9 @@ export default function Home() {
         throw new Error(e.detail || `Server error ${res.status}`);
       }
       const data = await res.json();
+      if (!data || typeof data !== "object") {
+        throw new Error("Received an invalid empty response from the backend.");
+      }
       // Refresh file list in background — only for drive mode
       if (!isGeneral && data.analysis_required !== false) {
         fetchDriveFiles(userId).catch(console.error);
