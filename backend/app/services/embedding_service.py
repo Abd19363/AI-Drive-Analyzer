@@ -3,8 +3,7 @@ import gc
 import hashlib
 import logging
 import threading
-from typing import List
-from sentence_transformers import SentenceTransformer
+from typing import Any, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.future import select
@@ -15,26 +14,57 @@ logger = logging.getLogger(__name__)
 
 # Global lazy-loaded embedding model
 _model = None
+_model_backend = None
 _model_lock = threading.Lock()
 
-def get_embedding_model() -> SentenceTransformer:
-    global _model
+
+def _resolve_fastembed_model_name(name: str) -> str:
+    raw = (name or "all-MiniLM-L6-v2").strip()
+    if "/" not in raw:
+        return f"sentence-transformers/{raw}"
+    return raw
+
+
+def get_embedding_model() -> Any:
+    global _model, _model_backend
     if _model is None:
         with _model_lock:
             if _model is None:
                 try:
+                    from fastembed import TextEmbedding
+
+                    model_name = _resolve_fastembed_model_name(settings.EMBEDDING_MODEL_NAME)
+                    try:
+                        _model = TextEmbedding(
+                            model_name=model_name,
+                            threads=1,
+                            enable_cpu_mem_arena=False,
+                        )
+                    except TypeError:
+                        _model = TextEmbedding(model_name=model_name, threads=1)
+                    _model_backend = "fastembed"
+                    logger.info("[EMBEDDINGS] Loaded FastEmbed ONNX model: %s", model_name)
+                except ImportError:
                     import torch
+                    from sentence_transformers import SentenceTransformer
+
                     torch.set_num_threads(1)
-                except Exception:
-                    pass
-                _model = SentenceTransformer(settings.EMBEDDING_MODEL_NAME)
+                    _model = SentenceTransformer(settings.EMBEDDING_MODEL_NAME)
+                    _model_backend = "sentence_transformers"
+                    logger.info("[EMBEDDINGS] Loaded SentenceTransformer model: %s", settings.EMBEDDING_MODEL_NAME)
     return _model
+
 
 def compute_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+
 def _encode_texts(texts: List[str]):
     model = get_embedding_model()
+    if _model_backend == "fastembed":
+        vectors = list(model.embed(texts, batch_size=8))
+        gc.collect()
+        return vectors
     result = model.encode(
         texts,
         batch_size=8,
@@ -97,7 +127,8 @@ async def get_or_create_embeddings(texts: List[str], db: AsyncSession) -> List[L
         # Map computed vectors back (unique entries)
         hash_to_vector: dict[str, list[float]] = {}
         for pos, orig_idx in enumerate(deduped_indices):
-            emb_vector = computed[pos].tolist()
+            vec = computed[pos]
+            emb_vector = vec.tolist() if hasattr(vec, "tolist") else list(vec)
             embeddings[orig_idx] = emb_vector
             hash_to_vector[hashes[orig_idx]] = emb_vector
 
@@ -132,4 +163,7 @@ def embed_single_query(query: str) -> List[float]:
     Synchronously embed a user query using all-MiniLM-L6-v2
     """
     model = get_embedding_model()
+    if _model_backend == "fastembed":
+        vec = next(model.embed([query]))
+        return vec.tolist() if hasattr(vec, "tolist") else list(vec)
     return model.encode(query, normalize_embeddings=True).tolist()
