@@ -362,8 +362,8 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
         )
 
     # Downloads and pure document inspection are independent across files.
-    # Bound concurrency to limit Drive and Vision API pressure.
-    semaphore = asyncio.Semaphore(3)
+    # Bound concurrency to limit Drive, OCR, and container memory pressure.
+    semaphore = asyncio.Semaphore(2)
 
     async def inspect_file(file_info):
         async with semaphore:

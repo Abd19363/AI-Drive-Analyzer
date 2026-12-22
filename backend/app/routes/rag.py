@@ -891,29 +891,33 @@ async def _ask_question_impl(
         try:
             user_uid = uuid.UUID(payload.user_id)
             user_record = await db.get(User, user_uid)
-            if user_record:
-                now_utc = datetime.now(timezone.utc)
-                if user_record.token_expires_at and now_utc > user_record.token_expires_at:
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Your token subscription has expired. Please contact the administrator to renew or update your token subscription.",
-                    )
-                # Check remaining tokens against total consumption
-                tokens_stmt = select(
-                    func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)
-                ).where(
-                    QueryTelemetry.user_id == user_record.id,
-                    QueryTelemetry.billing_source == "platform",
+            if not user_record:
+                raise HTTPException(
+                    status_code=404,
+                    detail="User session not found. Please sign out and sign in again.",
                 )
-                t_res = await db.execute(tokens_stmt)
-                tokens_used_total = int(t_res.scalar() or 0)
-                if user_record.assigned_tokens > 0 and tokens_used_total >= user_record.assigned_tokens:
-                    raise HTTPException(
-                        status_code=403,
-                        detail="Your token quota has been exhausted. Please contact the administrator to allocate more tokens.",
-                    )
+            now_utc = datetime.now(timezone.utc)
+            if user_record.token_expires_at and now_utc > user_record.token_expires_at:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Your token subscription has expired. Please contact the administrator to renew or update your token subscription.",
+                )
+            # Check remaining tokens against total consumption
+            tokens_stmt = select(
+                func.coalesce(func.sum(QueryTelemetry.total_tokens), 0)
+            ).where(
+                QueryTelemetry.user_id == user_record.id,
+                QueryTelemetry.billing_source == "platform",
+            )
+            t_res = await db.execute(tokens_stmt)
+            tokens_used_total = int(t_res.scalar() or 0)
+            if user_record.assigned_tokens > 0 and tokens_used_total >= user_record.assigned_tokens:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Your token quota has been exhausted. Please contact the administrator to allocate more tokens.",
+                )
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail="Invalid user_id format.")
 
     started_at = time.perf_counter()
     is_general_mode = (payload.mode == "general") or bool(payload.allow_general_answer)
@@ -1116,12 +1120,23 @@ async def _ask_question_impl(
             logger.info("[RAG] Query %s was cancelled by the user.", payload.query_id)
             raise HTTPException(status_code=499, detail="Query cancelled.") from exc
         except QueryCacheUnavailableError as exc:
+            await db.rollback()
             raise HTTPException(
                 status_code=503,
                 detail=(
                     "The answer cache is unavailable. Apply the latest backend "
                     "schema before retrying."
                 ),
+            ) from exc
+        except HTTPException:
+            await db.rollback()
+            raise
+        except Exception as exc:
+            await db.rollback()
+            logger.exception("[RAG] Unhandled error processing query %s", payload.query_id or "n/a")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to process query ({type(exc).__name__}): {exc}",
             ) from exc
 
 
