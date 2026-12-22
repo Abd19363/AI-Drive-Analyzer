@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import hashlib
 import logging
 import threading
@@ -21,6 +22,11 @@ def get_embedding_model() -> SentenceTransformer:
     if _model is None:
         with _model_lock:
             if _model is None:
+                try:
+                    import torch
+                    torch.set_num_threads(1)
+                except Exception:
+                    pass
                 _model = SentenceTransformer(settings.EMBEDDING_MODEL_NAME)
     return _model
 
@@ -28,7 +34,15 @@ def compute_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 def _encode_texts(texts: List[str]):
-    return get_embedding_model().encode(texts, normalize_embeddings=True)
+    model = get_embedding_model()
+    result = model.encode(
+        texts,
+        batch_size=8,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+    )
+    gc.collect()
+    return result
 
 async def get_or_create_embeddings(texts: List[str], db: AsyncSession) -> List[List[float]]:
     """

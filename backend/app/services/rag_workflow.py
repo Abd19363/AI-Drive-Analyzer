@@ -361,9 +361,8 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
             .where(DocumentChunk.file_id.in_(chunk_delete_ids))
         )
 
-    # Downloads and pure document inspection are independent across files.
-    # Bound concurrency to limit Drive, OCR, and container memory pressure.
-    semaphore = asyncio.Semaphore(2)
+    # Process files sequentially to keep peak container RAM bounded during PDF OCR.
+    semaphore = asyncio.Semaphore(1)
 
     async def inspect_file(file_info):
         async with semaphore:
@@ -432,8 +431,15 @@ async def node_guardrail_gate(state: RAGState) -> Dict[str, Any]:
                 "file_id": file_id,
                 "name": file_name,
                 "mime_type": file_info.get("mime_type", ""),
-                "file_bytes": file_bytes,
+                # Retain raw bytes in memory only for small non-PDF files; large PDFs are
+                # already extracted and would bloat container RAM across workflow stages.
+                "file_bytes": (
+                    file_bytes
+                    if file_bytes and len(file_bytes) <= 2_000_000 and "pdf" not in (file_info.get("mime_type", "")).lower()
+                    else None
+                ),
                 "extracted_text": guard_result.get("extracted_text", ""),
+                "already_extracted": True,
                 "is_embedded": db_file.is_embedded,
                 "source_modified_time": db_file.source_modified_time,
                 "extraction_version": db_file.extraction_version,
@@ -472,8 +478,8 @@ async def node_index_safe_files(state: RAGState) -> Dict[str, Any]:
             continue
 
         text_content = sfile.get("extracted_text", "")
-        if not text_content.strip():
-            # If safe document has sparse/scanned text (e.g. Form-33), run bounded OCR on demand for this single safe file
+        if not text_content.strip() and not sfile.get("already_extracted"):
+            # If safe document has sparse/scanned text and was not just extracted in guardrail_gate
             try:
                 from app.services.extractor_service import extract_content
                 file_bytes = sfile.get("file_bytes")
@@ -505,8 +511,8 @@ async def node_index_safe_files(state: RAGState) -> Dict[str, Any]:
         if not chunks:
             continue
 
-        # Cap on-demand chunk indexing to at most 150 chunks per file
-        capped_chunks = chunks[:150]
+        # Cap on-demand chunk indexing to at most 80 chunks per file to bound memory & latency
+        capped_chunks = chunks[:80]
         indexed_file_ids.add(sfile["db_id"])
         chunks_to_store.extend(
             (sfile, idx, chunk_str)
