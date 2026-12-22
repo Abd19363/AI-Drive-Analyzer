@@ -18,7 +18,30 @@ import {
   FolderCog,
 } from "lucide-react";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+const BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
+
+async function parseAuthJsonResponse(res, fallbackMessage) {
+  const contentType = res.headers.get("content-type") || "";
+  const rawText = await res.text();
+  if (!contentType.includes("application/json")) {
+    throw new Error(
+      `Backend returned non-JSON response (HTTP ${res.status}) from ${res.url || BACKEND_URL}. ` +
+      `Verify that the backend service is running and NEXT_PUBLIC_BACKEND_URL is set correctly.`
+    );
+  }
+  try {
+    const data = JSON.parse(rawText);
+    if (!res.ok) {
+      throw new Error(data.detail || fallbackMessage);
+    }
+    return data;
+  } catch (err) {
+    if (!res.ok || err instanceof SyntaxError) {
+      throw new Error(err instanceof SyntaxError ? `${fallbackMessage} (Invalid JSON from server)` : err.message);
+    }
+    throw err;
+  }
+}
 
 export default function UserPortalAuth({ onAuthenticated }) {
   const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "forgot"
@@ -61,10 +84,10 @@ export default function UserPortalAuth({ onAuthenticated }) {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || "Authentication failed. Please check your credentials.");
-      }
+      const data = await parseAuthJsonResponse(
+        res,
+        "Authentication failed. Please check your credentials."
+      );
 
       // Save user session in sessionStorage
       sessionStorage.setItem("ai_drive_user_id", data.user_id);
@@ -108,10 +131,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || "Registration failed.");
-      }
+      const data = await parseAuthJsonResponse(res, "Registration failed.");
 
       // Save user session in sessionStorage
       sessionStorage.setItem("ai_drive_user_id", data.user_id);
@@ -148,10 +168,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
         body: JSON.stringify({ email: email.trim() }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || "Failed to send reset code.");
-      }
+      await parseAuthJsonResponse(res, "Failed to send reset code.");
 
       setSuccessMsg(`A 6-digit verification code has been dispatched to ${email.trim()}.`);
       setForgotPhase("verify");
@@ -193,10 +210,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || "Password reset failed.");
-      }
+      await parseAuthJsonResponse(res, "Password reset failed.");
 
       setSuccessMsg("Password reset successfully! Please sign in with your new password.");
       setAuthMode("login");
