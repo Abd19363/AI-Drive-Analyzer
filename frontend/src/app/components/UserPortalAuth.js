@@ -17,8 +17,7 @@ import {
   Sparkles,
   FolderCog,
 } from "lucide-react";
-
-const BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
+import { BACKEND_URL } from "../utils/backendUrl";
 
 async function parseAuthJsonResponse(res, fallbackMessage) {
   const contentType = res.headers.get("content-type") || "";

@@ -11,6 +11,7 @@ import UserPortalDashboard from "./components/UserPortalDashboard";
 import LandingPage from "./components/LandingPage";
 import AiProviderSettingsModal from "./components/AiProviderSettingsModal";
 import { openGooglePicker } from "./utils/googlePicker";
+import { BACKEND_URL } from "./utils/backendUrl";
 import {
   AlertCircle,
   CheckCircle2,
@@ -33,7 +34,6 @@ import {
   KeyRound,
 } from "lucide-react";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 const AI_PROVIDER_SETTINGS_KEY = "ai_drive_provider_settings";
 const DEFAULT_AI_PROVIDER_SETTINGS = {
   provider: "platform",

@@ -26,8 +26,7 @@ import {
   Upload,
 } from "lucide-react";
 import MarkdownRenderer from "./MarkdownRenderer";
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+import { BACKEND_URL } from "../utils/backendUrl";
 
 const PIPELINE_STEPS = [
   { key: "ANALYZING", stepNum: "1", label: "Finding Relevant Files" },

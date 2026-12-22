@@ -32,8 +32,7 @@ import {
   DollarSign,
   Trash2,
 } from "lucide-react";
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+import { BACKEND_URL } from "../utils/backendUrl";
 
 export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onGoToLanding }) {
   const [adminToken, setAdminToken] = useState(null);
