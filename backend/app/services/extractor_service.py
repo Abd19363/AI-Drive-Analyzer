@@ -1,3 +1,4 @@
+import gc
 import io
 import logging
 import time
@@ -30,17 +31,19 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 DOCUMENT_EXTRACTION_VERSION = 7
-# PDF OCR configuration – tuned for speed while keeping accuracy.
-PDF_OCR_PAGE_LIMIT = int(os.getenv("PDF_OCR_PAGE_LIMIT", "50"))   # default 50 pages
-# Fast OCR mode: if FAST_OCR env var true, lower DPI and page limit for speed
+# PDF OCR configuration – tuned for speed & low container memory.
 FAST_OCR = os.getenv("FAST_OCR", "false").lower() == "true"
+_env_page_limit = os.getenv("PDF_OCR_PAGE_LIMIT")
+PDF_OCR_PAGE_LIMIT = (
+    int(_env_page_limit)
+    if _env_page_limit
+    else (5 if FAST_OCR else 12)
+)
 if FAST_OCR:
-    PDF_OCR_DPI = 90  # faster rendering
-    PDF_OCR_PAGE_LIMIT = 5  # fewer pages OCRed
-    logger.info("Fast OCR mode enabled: DPI=%s, page_limit=%s", PDF_OCR_DPI, PDF_OCR_PAGE_LIMIT)
+    logger.info("Fast OCR mode enabled: page_limit=%s", PDF_OCR_PAGE_LIMIT)
 PDF_IMAGE_COVERAGE_THRESHOLD = 0.35
 _env_dpi = os.getenv("PDF_OCR_DPI")
-PDF_OCR_DPI = int(_env_dpi) if _env_dpi else (110 if FAST_OCR else 150)
+PDF_OCR_DPI = int(_env_dpi) if _env_dpi else (110 if FAST_OCR else 140)
 
 _tesseract_available = True
 if settings.TESSERACT_CMD:
@@ -303,6 +306,8 @@ def extract_text_from_pdf(
             if pt:
                 extracted_pages.append(f"[Page {page_idx + 1}]\n{pt}")
         doc.close()
+        if ocr_pages_done > 0:
+            gc.collect()
         if extracted_pages:
             return "\n\n".join(extracted_pages)
     except Exception as exc:

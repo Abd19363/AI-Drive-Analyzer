@@ -8,8 +8,8 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
-from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 # Enable OAuth2 over HTTP for local development
@@ -116,17 +116,36 @@ app = FastAPI(
 )
 
 # Enable CORS for frontend interactions
+_cors_origins = [
+    origin
+    for origin in [
+        (settings.FRONTEND_URL or "").strip().rstrip("/"),
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+    if origin
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        settings.FRONTEND_URL,
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    ],
+    allow_origins=list(dict.fromkeys(_cors_origins)),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception(
+        "[UNHANDLED ERROR] %s %s failed: %s",
+        request.method,
+        request.url.path,
+        exc,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal server error ({type(exc).__name__}): {exc}"},
+    )
 
 # Mount API Routers
 app.include_router(auth.router)
