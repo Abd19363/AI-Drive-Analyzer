@@ -13,7 +13,14 @@ from app.services.drive_service import clear_file_catalog_cache
 os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
 
-def get_google_flow(state: str = None):
+LOGIN_SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+]
+
+
+def get_google_flow(state: str = None, scopes=None):
     client_config = {
         "web": {
             "client_id": settings.GOOGLE_CLIENT_ID,
@@ -26,12 +33,54 @@ def get_google_flow(state: str = None):
     
     flow = Flow.from_client_config(
         client_config,
-        scopes=settings.GOOGLE_SCOPES,
+        scopes=scopes or settings.GOOGLE_SCOPES,
         redirect_uri=settings.GOOGLE_REDIRECT_URI,
         autogenerate_code_verifier=False,
         state=state
     )
     return flow
+
+
+def generate_google_login_url():
+    flow = get_google_flow(state="portal_login", scopes=LOGIN_SCOPES)
+    auth_url, flow_state = flow.authorization_url(
+        prompt="select_account",
+        state="portal_login",
+    )
+    return auth_url, flow_state
+
+
+async def handle_google_login_callback(code: str, db: AsyncSession) -> User:
+    flow = get_google_flow(state="portal_login", scopes=LOGIN_SCOPES)
+    flow.fetch_token(code=code)
+    credentials = flow.credentials
+
+    user_info_service = build("oauth2", "v2", credentials=credentials)
+    user_info = user_info_service.userinfo().get().execute()
+
+    email = (user_info.get("email") or "").strip().lower()
+    verified_email = user_info.get("verified_email", True)
+    full_name = (user_info.get("name") or "").strip()
+
+    if not email or not verified_email:
+        raise ValueError("Could not verify Google account email.")
+
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalars().first()
+    if not user:
+        user = User(
+            email=email,
+            full_name=full_name or email.split("@")[0],
+        )
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+    elif full_name and not user.full_name:
+        user.full_name = full_name
+        await db.commit()
+        await db.refresh(user)
+
+    return user
 
 def generate_authorization_url(state: str = None):
     flow = get_google_flow(state=state)

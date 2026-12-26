@@ -8,6 +8,7 @@ import AuditLogsModal from "./components/AuditLogsModal";
 import AdminPortal from "./components/AdminPortal";
 import UserPortalAuth from "./components/UserPortalAuth";
 import UserPortalDashboard from "./components/UserPortalDashboard";
+import SettingsAnalyticsView from "./components/SettingsAnalyticsView";
 import LandingPage from "./components/LandingPage";
 import AiProviderSettingsModal from "./components/AiProviderSettingsModal";
 import { openGooglePicker } from "./utils/googlePicker";
@@ -61,6 +62,7 @@ export default function Home() {
   const [userId, setUserId] = useState(null);
   const [portalEmail, setPortalEmail] = useState("");
   const [portalName, setPortalName] = useState("");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [googleEmail, setGoogleEmail] = useState("");
   const [isConnected, setIsConnected] = useState(false);
   const [driveFiles, setDriveFiles] = useState([]);
@@ -105,16 +107,19 @@ export default function Home() {
       }
       const params = new URLSearchParams(window.location.search);
       const portalParam = params.get("portal");
-      if (portalParam === "admin") {
-        setCurrentPortal("admin");
-        setShowLanding(false);
-      }
       const urlUserId = params.get("user_id");
+      const urlToken = params.get("token");
+      const authProvider = params.get("auth_provider");
       const connectedParam = params.get("connected");
       if (connectedParam === "true") {
         setShowLanding(false);
         setAssistantMode("drive");
         sessionStorage.setItem("ai_drive_assistant_mode", "drive");
+      }
+      if (authProvider === "google") {
+        setShowLanding(false);
+        setAssistantMode(null);
+        sessionStorage.removeItem("ai_drive_assistant_mode");
       }
       const errorParam = params.get("error");
 
@@ -128,21 +133,29 @@ export default function Home() {
         setUserId(urlUserId);
         sessionStorage.setItem("ai_drive_user_id", urlUserId);
         localStorage.setItem("ai_drive_user_id", urlUserId);
+        if (urlToken) {
+          sessionStorage.setItem("ai_drive_user_token", urlToken);
+        }
         if (connectedParam === "true") {
           shouldAutoOpenPickerRef.current = true;
           setNotification({
             type: "success",
             message: "Google Drive connected! Choose files or folders in Google Picker to load them.",
           });
+        } else if (authProvider === "google") {
+          setNotification({
+            type: "success",
+            message: "Signed in with Google! Please select an assistant mode below.",
+          });
         }
-        checkUserStatus(urlUserId);
+        checkUserStatus(urlUserId, portalParam === "admin");
         window.history.replaceState({}, document.title, window.location.pathname);
       } else {
         setPortalName(sessionStorage.getItem("ai_drive_user_name") || "");
         const storedId = sessionStorage.getItem("ai_drive_user_id");
         if (storedId) {
           setUserId(storedId);
-          checkUserStatus(storedId);
+          checkUserStatus(storedId, portalParam === "admin");
         }
       }
     }
@@ -168,16 +181,23 @@ export default function Home() {
         ...(aiProviderSettings.baseUrl ? { "X-AI-Base-URL": aiProviderSettings.baseUrl } : {}),
       };
 
-  const checkUserStatus = async (uid) => {
+  const checkUserStatus = async (uid, openAdminIfOwner = false) => {
     try {
       const res = await fetch(`${BACKEND_URL}/api/auth/me?user_id=${uid}`);
       if (res.ok) {
         const data = await res.json();
         setPortalEmail(data.email || "");
         setPortalName(
-          sessionStorage.getItem("ai_drive_user_name") ||
+          data.full_name ||
+            sessionStorage.getItem("ai_drive_user_name") ||
             (data.email ? data.email.split("@")[0] : "")
         );
+        const owner = Boolean(data.is_super_admin);
+        setIsSuperAdmin(owner);
+        if (openAdminIfOwner && owner) {
+          setCurrentPortal("admin");
+          setShowLanding(false);
+        }
         if (data.is_drive_connected && data.google_email) {
           setIsConnected(true);
           setGoogleEmail(data.google_email);
@@ -218,6 +238,7 @@ export default function Home() {
     setPortalEmail(data.email || "");
     const fullName = data.full_name || data.email?.split("@")[0] || "";
     setPortalName(fullName);
+    setIsSuperAdmin(Boolean(data.is_super_admin));
     if (fullName) {
       sessionStorage.setItem("ai_drive_user_name", fullName);
     }
@@ -261,6 +282,7 @@ export default function Home() {
     setUserId(null);
     setPortalEmail("");
     setPortalName("");
+    setIsSuperAdmin(false);
     setGoogleEmail("");
     setIsConnected(false);
     setAssistantMode(null);
@@ -887,11 +909,11 @@ export default function Home() {
         </button>
         <button
           type="button"
-          onClick={() => setCurrentPortal("admin")}
+          onClick={() => setAssistantMode("settings")}
           className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
         >
           <Shield size={11} />
-          Admin Portal
+          Settings &amp; Analytics
         </button>
         <button
           type="button"
@@ -1059,11 +1081,11 @@ export default function Home() {
         </button>
         <button
           type="button"
-          onClick={() => setCurrentPortal("admin")}
+          onClick={() => setAssistantMode("settings")}
           className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px] font-medium text-slate-600 hover:bg-slate-50"
         >
           <Shield size={11} />
-          Admin Portal
+          Settings &amp; Analytics
         </button>
         <button
           type="button"
@@ -1265,7 +1287,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen">
-      {currentPortal === "admin" ? (
+      {currentPortal === "admin" && isSuperAdmin ? (
         <AdminPortal
           onBackToUserPortal={() => setCurrentPortal("user")}
           userId={userId}
@@ -1335,7 +1357,16 @@ export default function Home() {
               )}
 
               {/* ──────────────── ASSISTANT INQUIRY MODE SELECTION OR WORKSPACE ──────────────── */}
-              {assistantMode === null ? (
+              {assistantMode === "settings" ? (
+                <SettingsAnalyticsView
+                  email={portalEmail}
+                  fullName={portalName}
+                  onBack={() => {
+                    setAssistantMode(null);
+                    sessionStorage.removeItem("ai_drive_assistant_mode");
+                  }}
+                />
+              ) : assistantMode === null ? (
                 <UserPortalDashboard
                   fullName={portalName}
                   email={portalEmail}
@@ -1350,7 +1381,7 @@ export default function Home() {
                     setAssistantMode("general");
                     sessionStorage.setItem("ai_drive_assistant_mode", "general");
                   }}
-                  onOpenAdmin={() => setCurrentPortal("admin")}
+                  onOpenSettingsAnalytics={() => setAssistantMode("settings")}
                   onOpenAudit={handleOpenAuditModal}
                   onOpenAiSettings={() => setIsAiProviderSettingsOpen(true)}
                   onBackToLanding={() => setShowLanding(true)}

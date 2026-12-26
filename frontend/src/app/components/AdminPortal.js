@@ -36,6 +36,10 @@ import { BACKEND_URL } from "../utils/backendUrl";
 
 export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onGoToLanding }) {
   const [adminToken, setAdminToken] = useState(null);
+  const [twoFaToken, setTwoFaToken] = useState(null);
+  const [requires2FA, setRequires2FA] = useState(false);
+  const [twoFaCode, setTwoFaCode] = useState("");
+  const [twoFaLoading, setTwoFaLoading] = useState(false);
   const [adminProfile, setAdminProfile] = useState(null);
   const [selectedRole, setSelectedRole] = useState(userId ? "USER_ADMIN" : "LEAD_ADMIN"); // "LEAD_ADMIN" | "USER_ADMIN"
   const [authMode, setAuthMode] = useState("login"); // "login" | "register" | "forgot"
@@ -87,37 +91,40 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
   const [deletingTelemetryId, setDeletingTelemetryId] = useState(null);
   const [userTokenSearch, setUserTokenSearch] = useState("");
 
-  // Check existing token or authenticate user admin session
+  // Authenticate Super Admin exclusively via the signed-in owner's User Portal Bearer token
   useEffect(() => {
-    checkSetupStatus();
-    if (userId) {
-      // If user already authenticated in User Admin during this User Portal session, restore it seamlessly
-      const sessionKey = `ai_drive_user_admin_token_${userId}`;
-      const savedUserAdminToken = sessionStorage.getItem(sessionKey);
-      if (savedUserAdminToken) {
-        setAdminToken(savedUserAdminToken);
-        fetchAdminProfile(savedUserAdminToken);
-      } else {
-        // First time clicking Admin Portal in this session: require credentials
-        setAdminToken(null);
-        setAdminProfile(null);
-        setSelectedRole("USER_ADMIN");
-        setAuthMode("login");
-        if (userEmail) {
-          setLoginEmail(userEmail);
-        }
-      }
+    const userToken =
+      typeof window !== "undefined"
+        ? sessionStorage.getItem("ai_drive_user_token")
+        : null;
+    const saved2FA =
+      typeof window !== "undefined"
+        ? sessionStorage.getItem(`ai_drive_super_admin_2fa_${userId || "owner"}`)
+        : null;
+    if (saved2FA) {
+      setTwoFaToken(saved2FA);
+    }
+    if (userToken) {
+      setAdminToken(userToken);
+      fetchAdminProfile(userToken, saved2FA);
     } else {
-      // Standalone Admin Portal access
-      const savedToken = localStorage.getItem("ai_drive_admin_token");
-      if (savedToken) {
-        setAdminToken(savedToken);
-        fetchAdminProfile(savedToken);
-      } else {
-        setSelectedRole("LEAD_ADMIN");
-      }
+      setAdminToken(null);
+      setAdminProfile(null);
+      setAuthError("Owner authentication required. Please sign in to the User Portal first.");
     }
   }, [userId, userEmail]);
+
+  const getAdminHeaders = (token, override2FA = null, extra = {}) => {
+    const headers = {
+      Authorization: `Bearer ${token || adminToken}`,
+      ...extra,
+    };
+    const active2FA = override2FA ?? twoFaToken;
+    if (active2FA) {
+      headers["X-Admin-2FA-Token"] = active2FA;
+    }
+    return headers;
+  };
 
   const checkSetupStatus = async () => {
     try {
@@ -171,27 +178,67 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     }
   };
 
-  const fetchAdminProfile = async (token) => {
+  const fetchAdminProfile = async (token, override2FA = null) => {
     try {
       const res = await fetch(`${BACKEND_URL}/api/admin/me`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: getAdminHeaders(token, override2FA),
       });
       if (res.ok) {
         const data = await res.json();
+        setRequires2FA(false);
+        setAuthError(null);
         setAdminProfile(data);
         if (data.role === "SUPER_ADMIN") {
-          loadMetrics(token);
-          loadPendingRequests(token);
-          loadUserTokens(token);
+          loadMetrics(token, override2FA);
+          loadPendingRequests(token, override2FA);
+          loadUserTokens(token, override2FA);
         } else {
           loadUserAudits(token);
         }
       } else {
+        const errData = await res.json().catch(() => ({}));
+        if (res.status === 403 && (errData.detail || "").includes("2FA")) {
+          setRequires2FA(true);
+          setAdminProfile(null);
+          setAuthError(null);
+          return;
+        }
         // Token expired or invalid
         handleLogout();
       }
     } catch (err) {
       console.error("Failed to fetch admin profile:", err);
+    }
+  };
+
+  const handleVerify2FA = async (e) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setTwoFaLoading(true);
+    setAuthError(null);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/admin/verify-2fa`, {
+        method: "POST",
+        headers: getAdminHeaders(adminToken, null, {
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify({ code: twoFaCode.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || "Invalid 2FA code.");
+      }
+      if (data.two_fa_token) {
+        sessionStorage.setItem(`ai_drive_super_admin_2fa_${userId || "owner"}`, data.two_fa_token);
+        setTwoFaToken(data.two_fa_token);
+        setRequires2FA(false);
+        setTwoFaCode("");
+        await fetchAdminProfile(adminToken, data.two_fa_token);
+      }
+    } catch (err) {
+      setAuthError(err.message || "2FA verification failed.");
+    } finally {
+      setTwoFaLoading(false);
     }
   };
 
@@ -414,10 +461,9 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     try {
       const res = await fetch(`${BACKEND_URL}/api/admin/handle-request`, {
         method: "POST",
-        headers: {
+        headers: getAdminHeaders(adminToken, null, {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`,
-        },
+        }),
         body: JSON.stringify({
           admin_id: adminId,
           action,
@@ -531,9 +577,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     try {
       const res = await fetch(`${BACKEND_URL}/api/admin/users/${targetUser.user_id}`, {
         method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: getAdminHeaders(adminToken),
       });
       const data = await res.json();
       if (res.ok) {
@@ -560,9 +604,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     try {
       const res = await fetch(`${BACKEND_URL}/api/admin/telemetry/${telemetryId}`, {
         method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers: getAdminHeaders(adminToken),
       });
       const data = await res.json();
       if (res.ok) {
@@ -691,6 +733,65 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
     </header>
     );
   };
+
+  // ─────────────────────────────────────────────────────────────
+  // RENDER: 2FA Verification Gate (Authenticator App)
+  // ─────────────────────────────────────────────────────────────
+  if (!adminProfile && requires2FA) {
+    return (
+      <div className="min-h-screen bg-[#f7f7f6] flex flex-col font-sans">
+        {renderAdminTopBar("OWNER 2FA REQUIRED")}
+        <div className="max-w-[1440px] w-full mx-auto px-6 py-10 flex flex-col items-center justify-center flex-1">
+          <div className="w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-8 shadow-xl">
+            <div className="flex flex-col items-center text-center mb-6">
+              <div className="w-14 h-14 rounded-2xl bg-[#bd1e1e] flex items-center justify-center text-white shadow-lg mb-3.5">
+                <KeyRound size={26} />
+              </div>
+              <h2 className="font-heading text-lg font-bold text-slate-900">
+                Authenticator App Verification
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Enter the 6-digit code from Google Authenticator or Authy to unlock the Super Admin Console.
+              </p>
+            </div>
+
+            {authError && (
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                <AlertCircle size={14} className="flex-shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleVerify2FA} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
+                  6-Digit Authenticator Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={twoFaCode}
+                  onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="123456"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-base font-bold tracking-[0.35em] text-slate-900 outline-none focus:border-[#bd1e1e] focus:bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={twoFaLoading || twoFaCode.length !== 6}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#bd1e1e] py-2.5 text-xs font-bold text-white hover:bg-[#a71919] disabled:opacity-50"
+              >
+                {twoFaLoading ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                {twoFaLoading ? "Verifying..." : "Verify & Unlock Super Admin"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ─────────────────────────────────────────────────────────────
   // RENDER: Not Logged In (Admin Gateway Sign-In / Register)

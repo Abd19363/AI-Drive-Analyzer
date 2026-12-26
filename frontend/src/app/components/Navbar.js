@@ -77,19 +77,6 @@ export default function Navbar({
           <User size={isGuest ? 11 : 13} />
           <span className="max-sm:hidden">User Portal</span>
         </button>
-        <button
-          type="button"
-          onClick={() => onSelectPortal && onSelectPortal("admin")}
-          aria-label="Open Admin Portal"
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[9px] font-semibold transition-all sm:px-3 ${
-            currentPortal === "admin"
-              ? "bg-slate-700 text-white shadow-xs border border-slate-700"
-              : "text-slate-500 hover:text-slate-800"
-          } ${isGuest ? "" : "gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold"}`}
-        >
-          <Shield size={isGuest ? 11 : 13} className={currentPortal === "admin" ? "text-white" : "text-slate-600"} />
-          <span className="max-sm:hidden">Admin Portal</span>
-        </button>
       </div>
 
       {/* Right Actions */}

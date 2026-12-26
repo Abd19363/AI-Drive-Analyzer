@@ -96,7 +96,7 @@ export default function UserPortalDashboard({
   onConnectDrive,
   onQueryDrive,
   onStartGeneralChat,
-  onOpenAdmin,
+  onOpenSettingsAnalytics,
   onOpenAudit,
   onOpenAiSettings,
   onBackToLanding,
@@ -127,8 +127,8 @@ export default function UserPortalDashboard({
           <NavigationButton active icon={User}>
             User Portal
           </NavigationButton>
-          <NavigationButton icon={Shield} onClick={onOpenAdmin}>
-            Admin Portal
+          <NavigationButton icon={Shield} onClick={onOpenSettingsAnalytics}>
+            Settings &amp; Analytics
           </NavigationButton>
           <NavigationButton icon={ShieldCheck} onClick={onOpenAudit}>
             Security Audit

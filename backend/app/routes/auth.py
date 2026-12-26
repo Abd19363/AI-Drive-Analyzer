@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,10 +17,14 @@ from sqlalchemy import delete, func
 from app.db import get_db
 from app.config import settings
 from app.models import User, GoogleAccount, QueryAnswerCache, AdminUser
-from app.services.auth_service import generate_authorization_url, handle_oauth_callback
+from app.services.auth_service import (
+    generate_authorization_url,
+    generate_google_login_url,
+    handle_google_login_callback,
+    handle_oauth_callback,
+)
 from app.services.drive_service import clear_file_catalog_cache
 from app.services.email_service import send_password_reset_email
-from app.routes.admin import hash_password, verify_password, generate_verification_code
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -40,6 +44,69 @@ def create_user_token(user_id: str, email: str, expires_in_hours: int = 72) -> s
         hashlib.sha256,
     ).hexdigest()
     return f"{payload_b64}.{sig}"
+
+
+def decode_user_token(token: str) -> Optional[dict]:
+    try:
+        parts = token.split(".")
+        if len(parts) != 2:
+            return None
+        payload_b64, sig = parts
+        expected_sig = hmac.new(
+            settings.SECRET_KEY.encode("utf-8"),
+            payload_b64.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
+        if payload.get("exp", 0) < time.time():
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def is_owner_user(user_id) -> bool:
+    owner_id = (settings.SUPER_ADMIN_USER_ID or "").strip()
+    return bool(owner_id and str(user_id) == owner_id)
+
+
+async def get_current_user(
+    authorization: Optional[str] = Header(None),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Please sign in.",
+        )
+    token = authorization[7:].strip()
+    payload = decode_user_token(token)
+    if not payload or not payload.get("user_id"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session token.",
+        )
+    try:
+        import uuid as uuid_pkg
+        uid = uuid_pkg.UUID(str(payload["user_id"]))
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid session user.",
+        )
+    user = await db.get(User, uid)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account not found.",
+        )
+    return user
+
+
+from app.routes.admin import hash_password, verify_password, generate_verification_code
 
 
 # ─────────────────────────────────────────────────────────────
@@ -148,6 +215,7 @@ async def user_register(payload: UserRegisterRequest, db: AsyncSession = Depends
         "full_name": user.full_name,
         "is_drive_connected": False,
         "google_email": None,
+        "is_super_admin": is_owner_user(user.id),
     }
 
 
@@ -191,6 +259,7 @@ async def user_login(payload: UserLoginRequest, db: AsyncSession = Depends(get_d
         "full_name": user.full_name or user.email.split("@")[0],
         "is_drive_connected": False,
         "google_email": None,
+        "is_super_admin": is_owner_user(user.id),
     }
 
 
@@ -299,6 +368,16 @@ async def user_reset_password(payload: UserResetPasswordRequest, db: AsyncSessio
 # ─────────────────────────────────────────────────────────────
 # Google OAuth Endpoints
 # ─────────────────────────────────────────────────────────────
+@router.get("/google/login-url")
+def get_google_login_url():
+    """Generates Google OAuth URL for User Portal sign-in (identity scopes only)."""
+    try:
+        url, state = generate_google_login_url()
+        return {"authorization_url": url, "state": state}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/google/url")
 def get_google_auth_url(redirect_state: str = Query(None)):
     """
@@ -320,6 +399,16 @@ async def google_oauth_callback(
     Exchanges code for access & refresh tokens, upserts user in DB, and redirects to frontend.
     """
     try:
+        if state == "portal_login":
+            user = await handle_google_login_callback(code, db)
+            await _disconnect_google_account_for_user(db, user.id)
+            token = create_user_token(str(user.id), user.email)
+            redirect_target = (
+                f"{settings.FRONTEND_URL}?user_id={user.id}"
+                f"&token={token}&auth_provider=google"
+            )
+            return RedirectResponse(url=redirect_target)
+
         user = await handle_oauth_callback(code, db, state=state)
         print(f"[AUTH SUCCESS] User connected: {user.email} (id: {user.id})")
         # Redirect to frontend dashboard with user_id
@@ -347,8 +436,10 @@ async def get_user_status(user_id: str = Query(...), db: AsyncSession = Depends(
     return {
         "user_id": str(user.id),
         "email": user.email,
+        "full_name": user.full_name or user.email.split("@")[0],
         "is_drive_connected": google_acc is not None,
-        "google_email": google_acc.email if google_acc else None
+        "google_email": google_acc.email if google_acc else None,
+        "is_super_admin": is_owner_user(user.id),
     }
 
 @router.delete("/disconnect")

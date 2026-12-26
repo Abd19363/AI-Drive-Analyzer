@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     # Security & Tokens
     SECRET_KEY: str = "supersecret-jwt-session-key-change-in-production-123456"
     FRONTEND_URL: str = "http://localhost:3000"
+    SUPER_ADMIN_USER_ID: str = ""
+    SUPER_ADMIN_TOTP_SECRET: str = ""
     
     # Google Drive Scopes requested (drive.file scope for Google Picker & CASA-free verification)
     GOOGLE_SCOPES: List[str] = [

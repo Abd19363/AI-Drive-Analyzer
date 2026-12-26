@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import secrets
+import struct
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app.models import AdminUser, QueryTelemetry, ChatQuery, User, GoogleAccount
+from app.routes.auth import get_current_user, is_owner_user
 from app.services.email_service import (
     notify_super_admin_of_registration,
     notify_applicant_of_status,
@@ -128,6 +130,91 @@ async def get_current_admin(
     return admin
 
 
+def _verify_totp_code(secret: str, code: str, window: int = 2) -> bool:
+    """Verify a 6-digit RFC 6238 TOTP code against a Base32 secret."""
+    clean_secret = "".join((secret or "").strip().upper().split())
+    clean_code = (code or "").strip()
+    if not clean_secret or not clean_code.isdigit() or len(clean_code) != 6:
+        return False
+    try:
+        padded = clean_secret + "=" * (-len(clean_secret) % 8)
+        key = base64.b32decode(padded, casefold=True)
+    except Exception:
+        return False
+
+    counter = int(time.time()) // 30
+    for offset in range(-window, window + 1):
+        msg = struct.pack(">Q", counter + offset)
+        digest = hmac.new(key, msg, hashlib.sha1).digest()
+        pos = digest[-1] & 0x0F
+        truncated = struct.unpack(">I", digest[pos : pos + 4])[0] & 0x7FFFFFFF
+        otp = f"{truncated % 1_000_000:06d}"
+        if hmac.compare_digest(otp, clean_code):
+            return True
+    return False
+
+
+def create_super_admin_2fa_token(user_id: str, expires_in_hours: int = 12) -> str:
+    payload = {
+        "user_id": str(user_id),
+        "purpose": "super_admin_2fa",
+        "exp": int(time.time()) + (expires_in_hours * 3600),
+    }
+    json_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    payload_b64 = base64.urlsafe_b64encode(json_bytes).decode("utf-8").rstrip("=")
+    sig = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        payload_b64.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload_b64}.{sig}"
+
+
+def decode_super_admin_2fa_token(token: str) -> Optional[Dict[str, Any]]:
+    try:
+        parts = (token or "").split(".")
+        if len(parts) != 2:
+            return None
+        payload_b64, sig = parts
+        expected_sig = hmac.new(
+            settings.SECRET_KEY.encode("utf-8"),
+            payload_b64.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
+        if payload.get("purpose") != "super_admin_2fa" or payload.get("exp", 0) < time.time():
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+async def get_current_super_admin(
+    current_user: User = Depends(get_current_user),
+    x_admin_2fa_token: Optional[str] = Header(None, alias="X-Admin-2FA-Token"),
+) -> User:
+    if not is_owner_user(current_user.id):
+        logger.warning(
+            "[SECURITY] Unauthorized Super Admin access attempt by user_id=%s",
+            current_user.id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Owner privileges required.",
+        )
+    if (settings.SUPER_ADMIN_TOTP_SECRET or "").strip():
+        two_fa = decode_super_admin_2fa_token(x_admin_2fa_token or "")
+        if not two_fa or str(two_fa.get("user_id")) != str(current_user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="2FA verification required.",
+            )
+    return current_user
+
+
 def generate_verification_code() -> str:
     """Generate a secure 6-digit numeric verification code."""
     return f"{secrets.randbelow(900000) + 100000}"
@@ -163,6 +250,10 @@ class ResetPasswordRequest(BaseModel):
 class AdminApprovalActionRequest(BaseModel):
     admin_id: str
     action: str  # "APPROVE" or "REJECT"
+
+
+class Verify2FARequest(BaseModel):
+    code: str
 
 
 class AssignTokensRequest(BaseModel):
@@ -714,14 +805,45 @@ async def admin_reset_password(payload: ResetPasswordRequest, db: AsyncSession =
     }
 
 
-@router.get("/me")
-async def get_admin_profile(current_admin: AdminUser = Depends(get_current_admin)):
+@router.post("/verify-2fa")
+async def verify_super_admin_2fa(
+    payload: Verify2FARequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Verify the owner's 6-digit Authenticator App (TOTP) code and issue a 12h 2FA token."""
+    if not is_owner_user(current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Owner privileges required.",
+        )
+    secret = (settings.SUPER_ADMIN_TOTP_SECRET or "").strip()
+    if not secret:
+        return {
+            "verified": True,
+            "two_fa_enabled": False,
+            "two_fa_token": create_super_admin_2fa_token(str(current_user.id)),
+        }
+    if not _verify_totp_code(secret, payload.code):
+        logger.warning("[SECURITY] Invalid Super Admin 2FA code attempt by user_id=%s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid 6-digit authenticator code. Please try again.",
+        )
     return {
-        "id": str(current_admin.id),
-        "email": current_admin.email,
-        "full_name": current_admin.full_name,
-        "role": current_admin.role,
-        "status": current_admin.status,
+        "verified": True,
+        "two_fa_enabled": True,
+        "two_fa_token": create_super_admin_2fa_token(str(current_user.id)),
+    }
+
+
+@router.get("/me")
+async def get_admin_profile(current_owner: User = Depends(get_current_super_admin)):
+    return {
+        "id": str(current_owner.id),
+        "email": current_owner.email,
+        "full_name": current_owner.full_name or "Owner",
+        "role": "SUPER_ADMIN",
+        "status": "APPROVED",
     }
 
 
@@ -730,19 +852,14 @@ async def get_admin_profile(current_admin: AdminUser = Depends(get_current_admin
 # ─────────────────────────────────────────────────────────────
 @router.get("/metrics")
 async def get_technical_metrics(
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Returns technical telemetry: latency, token usage, cache hit/miss, API called,
     and logged-in user email list.
-    STRICT PRIVACY: Does NOT include query text or answer content of any user.
+    STRICT PRIVACY: Restricted exclusively to the application owner (SUPER_ADMIN_USER_ID).
     """
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access restricted to Lead Admin.",
-        )
 
     # Aggregate telemetry statistics
     total_queries_res = await db.execute(select(func.count(QueryTelemetry.id)))
@@ -898,14 +1015,9 @@ async def get_technical_metrics(
 
 @router.get("/pending-requests")
 async def get_pending_admin_requests(
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access restricted to Super Admin.",
-        )
 
     res = await db.execute(
         select(AdminUser)
@@ -933,14 +1045,9 @@ async def get_pending_admin_requests(
 @router.post("/handle-request")
 async def handle_admin_request(
     payload: AdminApprovalActionRequest,
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access restricted to Super Admin.",
-        )
 
     action = payload.action.upper()
     if action not in ("APPROVE", "REJECT"):
@@ -964,7 +1071,7 @@ async def handle_admin_request(
 
     new_status = "APPROVED" if action == "APPROVE" else "REJECTED"
     target.status = new_status
-    target.approved_by = current_admin.email
+    target.approved_by = current_owner.email
     target.approved_at = datetime.utcnow()
     await db.commit()
 
@@ -990,33 +1097,15 @@ async def handle_admin_request(
 # ─────────────────────────────────────────────────────────────
 @router.get("/user-audit")
 async def get_user_activity_audit(
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    For User Admins (approved users):
-    Shows ONLY queries asked, files referenced, files analyzed, and file name from which system responds.
-    Strictly isolated per user — cannot view other users' private queries or Lead Admin technical telemetry.
+    For authenticated users (Settings & Analytics):
+    Shows ONLY queries asked, files referenced, files analyzed, and token usage for current_user.
+    Strictly isolated per user — cannot view other users' private queries or Super Admin telemetry.
     """
-    # Scope to their linked user account or matching email
-    user_id_clause = None
-    if current_admin.linked_user_id:
-        user_id_clause = ChatQuery.user_id == current_admin.linked_user_id
-    else:
-        # Match by email in User table
-        user_res = await db.execute(
-            select(User.id).where(func.lower(User.email) == current_admin.email.lower())
-        )
-        matched_uid = user_res.scalar()
-        if matched_uid:
-            user_id_clause = ChatQuery.user_id == matched_uid
-
-    # If no linked account yet, return empty list gracefully
-    if user_id_clause is None:
-        return {
-            "audits": [],
-            "message": "No query history found for your account yet. Queries you ask will appear here.",
-        }
+    user_id_clause = ChatQuery.user_id == current_user.id
 
     stmt = (
         select(ChatQuery)
@@ -1068,19 +1157,11 @@ async def get_user_activity_audit(
             "timestamp": q.created_at.strftime("%Y-%m-%d %H:%M:%S") if q.created_at else "-",
         })
 
-    target_user_id = current_admin.linked_user_id
-    if not target_user_id:
-        user_res = await db.execute(
-            select(User.id).where(func.lower(User.email) == current_admin.email.lower())
-        )
-        target_user_id = user_res.scalar()
-
-    user_obj = None
+    target_user_id = current_user.id
+    user_obj = current_user
     assigned_tokens = 50000
-    if target_user_id:
-        user_obj = await db.get(User, target_user_id)
-        if user_obj and hasattr(user_obj, "assigned_tokens"):
-            assigned_tokens = user_obj.assigned_tokens or 50000
+    if hasattr(user_obj, "assigned_tokens"):
+        assigned_tokens = user_obj.assigned_tokens or 50000
 
     tokens_consumed = 0
     prompt_tokens_consumed = 0
@@ -1171,17 +1252,12 @@ async def get_user_activity_audit(
 # ─────────────────────────────────────────────────────────────
 @router.get("/users-token-usage")
 async def get_users_token_usage(
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Lead Admin view: Displays token consumption, expiration, and allocated token budget for all users.
     """
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Lead Admin access required to view user token usage.",
-        )
 
     users_res = await db.execute(select(User).order_by(User.created_at.desc()))
     users = users_res.scalars().all()
@@ -1317,17 +1393,12 @@ async def get_users_token_usage(
 async def assign_user_tokens(
     user_id: str,
     payload: AssignTokensRequest,
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Lead Admin action: Updates the allocated token balance and subscription duration for a user.
     """
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Lead Admin access required to assign user tokens.",
-        )
 
     try:
         uid = uuid.UUID(user_id)
@@ -1384,7 +1455,7 @@ async def assign_user_tokens(
 @router.delete("/users/{user_id}")
 async def delete_user_account(
     user_id: str,
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -1392,11 +1463,6 @@ async def delete_user_account(
     Drive files, document chunks, chat sessions, queries, telemetry, and cached answers.
     Also deletes any associated secondary AdminUser entry for that user.
     """
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Lead Admin access required to delete user accounts.",
-        )
 
     try:
         uid = uuid.UUID(user_id)
@@ -1432,17 +1498,12 @@ async def delete_user_account(
 @router.delete("/telemetry/{telemetry_id}")
 async def delete_telemetry_log(
     telemetry_id: str,
-    current_admin: AdminUser = Depends(get_current_admin),
+    current_owner: User = Depends(get_current_super_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Lead Admin action: Permanently deletes a specific technical telemetry log.
     """
-    if current_admin.role != "SUPER_ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Lead Admin access required to delete telemetry logs.",
-        )
 
     try:
         tid = uuid.UUID(telemetry_id)
