@@ -19,22 +19,22 @@ export default function Navbar({
 
   return (
     <header className={`sticky top-0 z-50 flex flex-wrap items-center justify-between border-b border-slate-200/80 bg-white/95 backdrop-blur-md ${
-      isGuest ? "min-h-12 gap-3 px-4 py-2 sm:px-6 lg:px-10" : "gap-3 px-4 py-2 sm:px-8 sm:py-3.5"
+      isGuest ? "min-h-14 gap-3 px-4 py-2.5 sm:px-6 lg:px-10" : "gap-3 px-4 py-2 sm:px-8 sm:py-3.5"
     }`}>
       {/* Logo & Brand */}
       <div 
-        className={`flex shrink-0 items-center cursor-pointer group ${isGuest ? "gap-2" : "gap-3"}`}
+        className={`flex shrink-0 items-center cursor-pointer group ${isGuest ? "gap-2.5" : "gap-3"}`}
         onClick={onGoToLanding}
         title="View AI Drive Assistant Landing Page"
       >
         <div className={`rounded-lg bg-[#bd1e1e] group-hover:bg-[#a71919] flex items-center justify-center text-white shadow-sm flex-shrink-0 transition-colors ${
-          isGuest ? "h-6 w-6" : "h-8 w-8"
+          isGuest ? "h-7 w-7" : "h-8 w-8"
         }`}>
-          <ShieldCheck size={isGuest ? 14 : 18} />
+          <ShieldCheck size={isGuest ? 15 : 18} />
         </div>
         <div className={`flex items-center ${isGuest ? "gap-2" : "gap-2.5"}`}>
           <span className={`font-heading font-bold text-slate-900 tracking-tight group-hover:text-[#bd1e1e] transition-colors ${
-            isGuest ? "text-[11px] sm:text-xs" : "text-base"
+            isGuest ? "text-xs sm:text-sm" : "text-base"
           }`}>
             AI Drive Assistant
           </span>

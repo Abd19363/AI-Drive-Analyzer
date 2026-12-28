@@ -1315,7 +1315,7 @@ async def get_users_token_usage(
                 "byok_cost_unavailable_queries": 0,
             },
         )
-        assigned = getattr(u, "assigned_tokens", 50000) or 50000
+        assigned = int(u.assigned_tokens) if u.assigned_tokens is not None else 0
         consumed = stats["consumed"]
         p_tok = stats["prompt_tokens"]
         c_tok = stats["completion_tokens"]

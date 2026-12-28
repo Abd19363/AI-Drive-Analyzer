@@ -1296,7 +1296,7 @@ export default function Home() {
         />
       ) : (
         <>
-          {assistantMode !== "drive" && assistantMode !== "general" && !(userId && assistantMode === null) && (
+          {assistantMode !== "drive" && assistantMode !== "general" && assistantMode !== "settings" && !(userId && assistantMode === null) && (
             <Navbar
               isConnected={isConnected}
               portalEmail={portalEmail}
@@ -1357,27 +1357,29 @@ export default function Home() {
               )}
 
               {/* ──────────────── ASSISTANT INQUIRY MODE SELECTION OR WORKSPACE ──────────────── */}
-              {assistantMode === null || assistantMode === "settings" ? (
+              {assistantMode === "settings" ? (
+                <SettingsAnalyticsView
+                  email={portalEmail}
+                  fullName={portalName}
+                  isConnected={isConnected}
+                  onBack={() => {
+                    setAssistantMode(null);
+                    sessionStorage.removeItem("ai_drive_assistant_mode");
+                  }}
+                  onOpenAudit={handleOpenAuditModal}
+                  onOpenAiSettings={() => setIsAiProviderSettingsOpen(true)}
+                  onBackToLanding={() => {
+                    setAssistantMode(null);
+                    sessionStorage.removeItem("ai_drive_assistant_mode");
+                  }}
+                  onSignOut={handleUserLogout}
+                />
+              ) : assistantMode === null ? (
                 <UserPortalDashboard
                   fullName={portalName}
                   email={portalEmail}
                   isConnected={isConnected}
                   isConnecting={isConnecting}
-                  activeView={assistantMode === "settings" ? "settings" : "dashboard"}
-                  onOpenDashboard={() => {
-                    setAssistantMode(null);
-                    sessionStorage.removeItem("ai_drive_assistant_mode");
-                  }}
-                  settingsContent={
-                    <SettingsAnalyticsView
-                      email={portalEmail}
-                      fullName={portalName}
-                      onBack={() => {
-                        setAssistantMode(null);
-                        sessionStorage.removeItem("ai_drive_assistant_mode");
-                      }}
-                    />
-                  }
                   onConnectDrive={handleConnectDrive}
                   onQueryDrive={() => {
                     setAssistantMode("drive");
