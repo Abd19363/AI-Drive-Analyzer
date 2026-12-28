@@ -1159,9 +1159,11 @@ async def get_user_activity_audit(
 
     target_user_id = current_user.id
     user_obj = current_user
-    assigned_tokens = 50000
-    if hasattr(user_obj, "assigned_tokens"):
-        assigned_tokens = user_obj.assigned_tokens or 50000
+    assigned_tokens = (
+        int(user_obj.assigned_tokens)
+        if (user_obj and user_obj.assigned_tokens is not None)
+        else 0
+    )
 
     tokens_consumed = 0
     prompt_tokens_consumed = 0

@@ -1357,21 +1357,27 @@ export default function Home() {
               )}
 
               {/* ──────────────── ASSISTANT INQUIRY MODE SELECTION OR WORKSPACE ──────────────── */}
-              {assistantMode === "settings" ? (
-                <SettingsAnalyticsView
-                  email={portalEmail}
-                  fullName={portalName}
-                  onBack={() => {
-                    setAssistantMode(null);
-                    sessionStorage.removeItem("ai_drive_assistant_mode");
-                  }}
-                />
-              ) : assistantMode === null ? (
+              {assistantMode === null || assistantMode === "settings" ? (
                 <UserPortalDashboard
                   fullName={portalName}
                   email={portalEmail}
                   isConnected={isConnected}
                   isConnecting={isConnecting}
+                  activeView={assistantMode === "settings" ? "settings" : "dashboard"}
+                  onOpenDashboard={() => {
+                    setAssistantMode(null);
+                    sessionStorage.removeItem("ai_drive_assistant_mode");
+                  }}
+                  settingsContent={
+                    <SettingsAnalyticsView
+                      email={portalEmail}
+                      fullName={portalName}
+                      onBack={() => {
+                        setAssistantMode(null);
+                        sessionStorage.removeItem("ai_drive_assistant_mode");
+                      }}
+                    />
+                  }
                   onConnectDrive={handleConnectDrive}
                   onQueryDrive={() => {
                     setAssistantMode("drive");

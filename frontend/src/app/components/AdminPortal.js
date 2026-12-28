@@ -86,6 +86,7 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
   const [isLoadingUserTokens, setIsLoadingUserTokens] = useState(false);
   const [tokenAssignInputs, setTokenAssignInputs] = useState({});
   const [tokenAssignDurations, setTokenAssignDurations] = useState({});
+  const [expandedAllocateUsers, setExpandedAllocateUsers] = useState({});
   const [assigningUserId, setAssigningUserId] = useState(null);
   const [deletingUserId, setDeletingUserId] = useState(null);
   const [deletingTelemetryId, setDeletingTelemetryId] = useState(null);
@@ -1949,60 +1950,70 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                                 </div>
                               </td>
                               <td className="py-3 px-3 font-mono text-slate-700">
-                                {u.assigned_tokens?.toLocaleString() || 0}
+                                {u.assigned_tokens > 0 ? u.assigned_tokens.toLocaleString() : "Not allocated"}
                               </td>
                               <td className="py-3 px-3">
-                                <div className="flex items-center gap-2 flex-nowrap whitespace-nowrap">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1000"
-                                    value={tokenAssignInputs[u.user_id] ?? u.assigned_tokens}
-                                    onChange={(e) =>
-                                      setTokenAssignInputs((prev) => ({
-                                        ...prev,
-                                        [u.user_id]: e.target.value,
-                                      }))
-                                    }
-                                    className="w-24 h-8 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono text-slate-800 outline-none focus:border-indigo-500 transition-colors"
-                                    placeholder="Tokens"
-                                  />
-                                  <select
-                                    value={tokenAssignDurations[u.user_id] ?? u.subscription_duration ?? "1_month"}
-                                    onChange={(e) =>
-                                      setTokenAssignDurations((prev) => ({
-                                        ...prev,
-                                        [u.user_id]: e.target.value,
-                                      }))
-                                    }
-                                    className="h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-slate-700 outline-none focus:border-indigo-500 transition-colors"
-                                  >
-                                    <option value="1_week">1 Week</option>
-                                    <option value="3_weeks">3 Weeks</option>
-                                    <option value="1_month">1 Month</option>
-                                    <option value="6_months">6 Months</option>
-                                    <option value="1_year">1 Year</option>
-                                  </select>
+                                {!u.assigned_tokens && !expandedAllocateUsers[u.user_id] ? (
                                   <button
                                     type="button"
-                                    onClick={() => handleAssignTokens(u.user_id)}
-                                    disabled={isAssigning}
-                                    className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold transition-all shadow-xs ${
-                                      isChanged
-                                        ? "bg-indigo-600 hover:bg-indigo-700 text-white"
-                                        : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-                                    }`}
-                                    title={isChanged ? "Click to save new token quota and duration" : "Tokens and duration are currently up to date"}
+                                    onClick={() =>
+                                      setExpandedAllocateUsers((prev) => ({
+                                        ...prev,
+                                        [u.user_id]: true,
+                                      }))
+                                    }
+                                    className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-xs"
                                   >
-                                    {isAssigning ? (
-                                      <Loader2 size={13} className="animate-spin" />
-                                    ) : isChanged ? (
-                                      <Check size={13} />
-                                    ) : (
-                                      <CheckCircle2 size={13} className="text-emerald-600" />
-                                    )}
-                                    <span>{isAssigning ? "Updating..." : isChanged ? "Update" : "Updated"}</span>
+                                    <Coins size={13} />
+                                    <span>Allocate Tokens</span>
                                   </button>
+                                ) : (
+                                  <div className="flex items-center gap-2 flex-nowrap whitespace-nowrap">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1000"
+                                      value={tokenAssignInputs[u.user_id] ?? (u.assigned_tokens || "")}
+                                      onChange={(e) =>
+                                        setTokenAssignInputs((prev) => ({
+                                          ...prev,
+                                          [u.user_id]: e.target.value,
+                                        }))
+                                      }
+                                      className="w-24 h-8 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-mono text-slate-800 outline-none focus:border-indigo-500 transition-colors"
+                                      placeholder="Tokens"
+                                    />
+                                    <select
+                                      value={tokenAssignDurations[u.user_id] ?? u.subscription_duration ?? "1_month"}
+                                      onChange={(e) =>
+                                        setTokenAssignDurations((prev) => ({
+                                          ...prev,
+                                          [u.user_id]: e.target.value,
+                                        }))
+                                      }
+                                      className="h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-slate-700 outline-none focus:border-indigo-500 transition-colors"
+                                    >
+                                      <option value="1_week">1 Week</option>
+                                      <option value="3_weeks">3 Weeks</option>
+                                      <option value="1_month">1 Month</option>
+                                      <option value="6_months">6 Months</option>
+                                      <option value="1_year">1 Year</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAssignTokens(u.user_id)}
+                                      disabled={isAssigning}
+                                      className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-xs disabled:opacity-50"
+                                    >
+                                      {isAssigning ? (
+                                        <Loader2 size={13} className="animate-spin" />
+                                      ) : (
+                                        <Check size={13} />
+                                      )}
+                                      <span>{isAssigning ? "Saving..." : "Save"}</span>
+                                    </button>
+                                  </div>
+                                )}
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteUser(u)}
@@ -2017,7 +2028,6 @@ export default function AdminPortal({ onBackToUserPortal, userId, userEmail, onG
                                     )}
                                     <span>Delete</span>
                                   </button>
-                                </div>
                               </td>
                             </tr>
                           );
