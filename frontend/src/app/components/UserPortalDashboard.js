@@ -93,10 +93,13 @@ export default function UserPortalDashboard({
   email,
   isConnected,
   isConnecting,
+  activeView = "dashboard",
+  settingsContent = null,
+  onOpenDashboard,
   onConnectDrive,
   onQueryDrive,
   onStartGeneralChat,
-  onOpenAdmin,
+  onOpenSettingsAnalytics,
   onOpenAudit,
   onOpenAiSettings,
   onBackToLanding,
@@ -124,11 +127,11 @@ export default function UserPortalDashboard({
         </div>
 
         <nav className="grid grid-cols-2 gap-1 lg:flex lg:flex-col" aria-label="Main navigation">
-          <NavigationButton active icon={User}>
+          <NavigationButton active={activeView === "dashboard"} icon={User} onClick={onOpenDashboard}>
             User Portal
           </NavigationButton>
-          <NavigationButton icon={Shield} onClick={onOpenAdmin}>
-            Admin Portal
+          <NavigationButton active={activeView === "settings"} icon={Shield} onClick={onOpenSettingsAnalytics}>
+            Settings &amp; Analytics
           </NavigationButton>
           <NavigationButton icon={ShieldCheck} onClick={onOpenAudit}>
             Security Audit
@@ -139,8 +142,11 @@ export default function UserPortalDashboard({
         </nav>
 
         <div className="mt-3 border-t border-slate-200 pt-3 lg:mt-4">
-          <NavigationButton icon={ArrowLeft} onClick={onBackToLanding}>
-            Back to Main Page
+          <NavigationButton
+            icon={ArrowLeft}
+            onClick={activeView === "settings" ? onOpenDashboard : onBackToLanding}
+          >
+            {activeView === "settings" ? "Back to User Portal" : "Back to Main Page"}
           </NavigationButton>
         </div>
 
@@ -173,6 +179,10 @@ export default function UserPortalDashboard({
 
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-7">
         <div className="mx-auto max-w-[1100px]">
+          {activeView === "settings" && settingsContent ? (
+            settingsContent
+          ) : (
+            <>
           <header className="mb-5">
             <div className="mb-3 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
               <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 font-semibold text-[#bd1e1e]">
@@ -249,6 +259,8 @@ export default function UserPortalDashboard({
               onClick={onStartGeneralChat}
             />
           </section>
+            </>
+          )}
         </div>
 
         <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 lg:hidden">

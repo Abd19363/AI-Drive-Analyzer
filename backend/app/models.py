@@ -19,7 +19,7 @@ class User(Base):
     full_name = Column(String(255), nullable=True)
     reset_code = Column(String(20), nullable=True)
     reset_code_expires_at = Column(TIMESTAMP(timezone=True), nullable=True)
-    assigned_tokens = Column(Integer, default=50000, nullable=False)
+    assigned_tokens = Column(Integer, default=0, nullable=False)
     subscription_duration = Column(String(50), default="1_month", nullable=True) # "1_week", "3_weeks", "1_month", "6_months", "1_year"
     token_expires_at = Column(TIMESTAMP(timezone=True), nullable=True)
     tokens_assigned_at = Column(TIMESTAMP(timezone=True), default=datetime.utcnow)
