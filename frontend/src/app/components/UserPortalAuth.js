@@ -244,35 +244,35 @@ export default function UserPortalAuth({ onAuthenticated }) {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-48px)] max-w-[1440px] flex-col items-center justify-center bg-[#f7f7f6] px-4 py-8">
-      <div className="relative w-full max-w-[300px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-5 py-5 shadow-sm animate-fade-in sm:px-[21px]">
+    <div className="mx-auto flex min-h-[calc(100vh-56px)] max-w-[1440px] flex-col items-center justify-center bg-[#f7f7f6] px-4 py-4">
+      <div className="relative w-full max-w-[440px] overflow-hidden rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm animate-fade-in sm:px-8">
         {/* Top Header */}
-        <div className="mb-4 flex flex-col items-center text-center">
-          <div className="mb-2.5 flex h-[38px] w-[38px] items-center justify-center rounded-xl bg-[#bd1e1e] text-white">
+        <div className="mb-3.5 flex flex-col items-center text-center">
+          <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#bd1e1e] text-white">
             <FolderCog size={20} className="stroke-[2.2]" />
           </div>
-          <h2 className="flex items-center gap-1.5 font-heading text-[13px] font-bold tracking-tight text-slate-900">
+          <h2 className="flex items-center gap-2 font-heading text-base font-bold tracking-tight text-slate-900">
             User Portal Gateway
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-emerald-700">
-              <ShieldCheck size={9} className="stroke-[2.5]" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700">
+              <ShieldCheck size={10} className="stroke-[2.5]" />
               PROTECTED
             </span>
           </h2>
-          <p className="mt-1.5 max-w-[250px] text-[9px] leading-[1.55] text-slate-600">
+          <p className="mt-1.5 max-w-[360px] text-[11px] leading-[1.5] text-slate-600">
             Password-protected user access for private Google Drive analysis, AI synthesis, and confidential query isolation.
           </p>
         </div>
 
         {/* Tab Switcher: Sign In vs Create Account (hidden during forgot-password flow) */}
         {authMode !== "forgot" && (
-          <div className="mb-4 flex items-center rounded-full bg-[#f1f1ef] p-1">
+          <div className="mb-3.5 flex items-center rounded-full bg-[#f1f1ef] p-1">
             <button
               type="button"
               onClick={() => {
                 setAuthMode("login");
                 resetFormState();
               }}
-              className={`flex-1 rounded-full py-1.5 text-[9px] font-semibold transition-all ${
+              className={`flex-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                 authMode === "login"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
@@ -286,7 +286,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
                 setAuthMode("register");
                 resetFormState();
               }}
-              className={`flex-1 rounded-full py-1.5 text-[9px] font-semibold transition-all ${
+              className={`flex-1 rounded-full py-1.5 text-[11px] font-semibold transition-all ${
                 authMode === "register"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
@@ -318,7 +318,7 @@ export default function UserPortalAuth({ onAuthenticated }) {
         {authMode === "login" && (
           <form onSubmit={handleLogin} className="flex flex-col gap-2.5">
             <div>
-              <label className="mb-1 block text-[9px] font-semibold text-slate-800">
+              <label className="mb-1 block text-[11px] font-semibold text-slate-800">
                 Email Address
               </label>
               <div className="relative">
